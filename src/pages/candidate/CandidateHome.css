@@ -1,0 +1,136 @@
+/* =====================================================
+   CANDIDATE HOME
+===================================================== */
+
+.candidate-home {
+  position: relative;
+  width: 100%;
+  min-height: 100vh;
+  overflow: hidden;
+  background: #020b18;
+  line-height: 0;
+}
+
+/* =====================================================
+   HOMEPAGE IMAGE
+===================================================== */
+
+.candidate-home-image {
+  display: block;
+  width: 100%;
+  height: auto;
+  min-height: 100vh;
+  object-fit: cover;
+  object-position: top center;
+}
+
+
+/* =====================================================
+   LOGIN BUTTON
+   Transparent clickable area over the Login button
+   in final-front-page.png
+===================================================== */
+
+.candidate-login-overlay {
+  position: absolute;
+
+  top: 8%;
+  right: 12.5%;
+
+  width: 7.5%;
+  height: 5.5%;
+
+  z-index: 100;
+
+  display: block;
+
+  background: transparent;
+  border: none;
+
+  cursor: pointer;
+
+  text-decoration: none;
+}
+
+
+/* =====================================================
+   SIGN UP BUTTON
+   Transparent clickable area over Sign Up
+===================================================== */
+
+.candidate-signup-overlay {
+  position: absolute;
+
+  top: 8%;
+  right: 3.2%;
+
+  width: 8%;
+  height: 5.5%;
+
+  z-index: 100;
+
+  display: block;
+
+  background: transparent;
+  border: none;
+
+  cursor: pointer;
+
+  text-decoration: none;
+}
+
+
+/* =====================================================
+   ACCESSIBILITY
+===================================================== */
+
+.sr-only {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  padding: 0;
+  margin: -1px;
+
+  overflow: hidden;
+
+  clip: rect(0, 0, 0, 0);
+
+  white-space: nowrap;
+
+  border: 0;
+}
+
+
+/* =====================================================
+   MOBILE
+===================================================== */
+
+@media (max-width: 768px) {
+
+  .candidate-home {
+    min-height: 100vh;
+    overflow-x: hidden;
+  }
+
+  .candidate-home-image {
+    width: 100%;
+    min-height: 100vh;
+
+    object-fit: cover;
+    object-position: top center;
+  }
+
+  .candidate-login-overlay {
+    top: 7%;
+    right: 12%;
+    width: 11%;
+    height: 6%;
+  }
+
+  .candidate-signup-overlay {
+    top: 7%;
+    right: 2%;
+    width: 13%;
+    height: 6%;
+  }
+}
