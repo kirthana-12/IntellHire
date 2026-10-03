@@ -9,20 +9,12 @@ import {
 import { supabase } from "../../lib/supabase";
 import toast from "react-hot-toast";
 
-// =====================================================
-// TYPES
-// =====================================================
-
 interface LoginFormProps {
   signupPath: string;
   forgotPasswordPath: string;
   dashboardPath: string;
   role: "candidate" | "hr";
 }
-
-// =====================================================
-// LOGIN FORM
-// =====================================================
 
 export default function LoginForm({
   signupPath,
@@ -32,14 +24,12 @@ export default function LoginForm({
 }: LoginFormProps) {
   const navigate = useNavigate();
 
-  const [email, setEmail] = useState("");
-  const [password, setPassword] = useState("");
-
+  const [email, setEmail] = useState<string>("");
+  const [password, setPassword] = useState<string>("");
   const [showPassword, setShowPassword] =
-    useState(false);
-
+    useState<boolean>(false);
   const [loading, setLoading] =
-    useState(false);
+    useState<boolean>(false);
 
   // =====================================================
   // ROLE CONFIGURATION
@@ -64,14 +54,14 @@ export default function LoginForm({
 
   const handleSubmit = async (
     event: FormEvent<HTMLFormElement>
-  ) => {
+  ): Promise<void> => {
     event.preventDefault();
 
-    const trimmedEmail = email.trim();
+    const trimmedEmail = email.trim().toLowerCase();
 
-    // ---------------------------------------------------
+    // ===================================================
     // VALIDATION
-    // ---------------------------------------------------
+    // ===================================================
 
     if (!trimmedEmail) {
       toast.error("Please enter your email.");
@@ -86,22 +76,21 @@ export default function LoginForm({
     setLoading(true);
 
     try {
-      // -------------------------------------------------
+      // =================================================
       // 1. SUPABASE AUTH LOGIN
-      // -------------------------------------------------
+      // =================================================
 
       const {
         data: authData,
         error: authError,
-      } =
-        await supabase.auth.signInWithPassword({
-          email: trimmedEmail,
-          password,
-        });
+      } = await supabase.auth.signInWithPassword({
+        email: trimmedEmail,
+        password,
+      });
 
       if (authError) {
         console.error(
-          "Login error:",
+          "Supabase login error:",
           authError
         );
 
@@ -123,9 +112,42 @@ export default function LoginForm({
         return;
       }
 
-      // -------------------------------------------------
-      // 2. CHECK ROLE TABLE
-      // -------------------------------------------------
+      // =================================================
+      // 2. GET EMAIL FROM AUTH USER
+      // =================================================
+
+      const authEmail = loggedInUser.email
+        ?.trim()
+        .toLowerCase();
+
+      if (!authEmail) {
+        await supabase.auth.signOut();
+
+        toast.error(
+          "Your account does not have a valid email address."
+        );
+
+        return;
+      }
+
+      console.log(
+        "Authenticated user:",
+        loggedInUser.id
+      );
+
+      console.log(
+        "Authenticated email:",
+        authEmail
+      );
+
+      console.log(
+        "Checking role table:",
+        currentRole.table
+      );
+
+      // =================================================
+      // 3. CHECK ROLE TABLE
+      // =================================================
 
       const {
         data: roleUser,
@@ -133,7 +155,7 @@ export default function LoginForm({
       } = await supabase
         .from(currentRole.table)
         .select("*")
-        .eq("email", trimmedEmail)
+        .eq("email", authEmail)
         .maybeSingle();
 
       if (roleError) {
@@ -151,9 +173,14 @@ export default function LoginForm({
         return;
       }
 
-      // -------------------------------------------------
-      // 3. ROLE NOT FOUND
-      // -------------------------------------------------
+      console.log(
+        "Role profile:",
+        roleUser
+      );
+
+      // =================================================
+      // 4. ROLE NOT FOUND
+      // =================================================
 
       if (!roleUser) {
         await supabase.auth.signOut();
@@ -171,17 +198,17 @@ export default function LoginForm({
         return;
       }
 
-      // -------------------------------------------------
-      // 4. ROLE VERIFIED
-      // -------------------------------------------------
+      // =================================================
+      // 5. ROLE VERIFIED
+      // =================================================
 
       toast.success(
         `Welcome back, ${currentRole.title}!`
       );
 
-      // -------------------------------------------------
-      // 5. NAVIGATE
-      // -------------------------------------------------
+      // =================================================
+      // 6. NAVIGATE
+      // =================================================
 
       navigate(dashboardPath, {
         replace: true,
@@ -315,13 +342,11 @@ export default function LoginForm({
               size={18}
               className="animate-spin"
             />
-
             Signing in...
           </>
         ) : (
           <>
             <LogIn size={18} />
-
             Sign In
           </>
         )}

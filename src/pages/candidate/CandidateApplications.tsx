@@ -1,5 +1,6 @@
 import { useEffect, useState } from "react";
 import { useNavigate } from "react-router-dom";
+
 import {
   ArrowLeft,
   Briefcase,
@@ -10,8 +11,14 @@ import {
   RefreshCw,
   AlertCircle,
 } from "lucide-react";
+
 import { supabase } from "../../lib/supabase";
+
 import toast from "react-hot-toast";
+
+// =====================================================
+// TYPES
+// =====================================================
 
 interface Application {
   application_id: number;
@@ -20,12 +27,22 @@ interface Application {
   status: string;
 }
 
+// =====================================================
+// COMPONENT
+// =====================================================
+
 export default function CandidateApplications() {
   const navigate = useNavigate();
 
-  const [applications, setApplications] = useState<Application[]>([]);
-  const [loading, setLoading] = useState<boolean>(true);
-  const [error, setError] = useState<string>("");
+  const [applications, setApplications] = useState<
+    Application[]
+  >([]);
+
+  const [loading, setLoading] =
+    useState<boolean>(true);
+
+  const [error, setError] =
+    useState<string>("");
 
   // =====================================================
   // LOAD APPLICATIONS
@@ -53,6 +70,7 @@ export default function CandidateApplications() {
         navigate("/candidate/login", {
           replace: true,
         });
+
         return;
       }
 
@@ -70,7 +88,9 @@ export default function CandidateApplications() {
         .maybeSingle();
 
       if (candidateError) {
-        throw new Error(candidateError.message);
+        throw new Error(
+          candidateError.message
+        );
       }
 
       if (!candidate) {
@@ -93,12 +113,23 @@ export default function CandidateApplications() {
       } = await supabase
         .from("application")
         .select(
-          "application_id, job_id, applied_date, status"
+          `
+            application_id,
+            job_id,
+            applied_date,
+            status
+          `
         )
-        .eq("candidate_id", candidateId)
-        .order("application_id", {
-          ascending: false,
-        });
+        .eq(
+          "candidate_id",
+          candidateId
+        )
+        .order(
+          "application_id",
+          {
+            ascending: false,
+          }
+        );
 
       if (applicationError) {
         throw new Error(
@@ -106,19 +137,30 @@ export default function CandidateApplications() {
         );
       }
 
+      // -------------------------------------------------
+      // 4. FORMAT APPLICATIONS
+      // -------------------------------------------------
+
       const applicationList: Application[] =
-        (applicationData ?? []).map((application) => ({
-          application_id: Number(
-            application.application_id
-          ),
-          job_id: Number(
-            application.job_id
-          ),
-          applied_date:
-            application.applied_date ?? null,
-          status:
-            application.status ?? "Applied",
-        }));
+        (applicationData ?? []).map(
+          (application) => ({
+            application_id: Number(
+              application.application_id
+            ),
+
+            job_id: Number(
+              application.job_id
+            ),
+
+            applied_date:
+              application.applied_date ??
+              null,
+
+            status:
+              application.status ??
+              "Applied",
+          })
+        );
 
       setApplications(applicationList);
     } catch (err: unknown) {
@@ -133,6 +175,7 @@ export default function CandidateApplications() {
           : "Unable to load applications.";
 
       setError(message);
+
       toast.error(message);
     } finally {
       setLoading(false);
@@ -148,15 +191,76 @@ export default function CandidateApplications() {
   }, []);
 
   // =====================================================
+  // NORMALIZE STATUS
+  // =====================================================
+
+  const normalizeStatus = (
+    status: string
+  ): string => {
+    return String(status ?? "")
+      .trim()
+      .toLowerCase();
+  };
+
+  // =====================================================
+  // CHECK SHORTLISTED
+  // =====================================================
+  //
+  // IMPORTANT:
+  //
+  // Selected candidates have already passed
+  // the shortlisted stage.
+  //
+  // Therefore:
+  //
+  // shortlisted = shortlisted OR selected
+  //
+  // This fixes:
+  //
+  // Total Applications = 1
+  // Shortlisted        = 0   ❌
+  // Selected           = 1
+  //
+  // to:
+  //
+  // Total Applications = 1
+  // Shortlisted        = 1   ✅
+  // Selected           = 1   ✅
+  //
+  // =====================================================
+
+  const isShortlisted = (
+    status: string
+  ): boolean => {
+    const value = normalizeStatus(status);
+
+    return (
+      value === "shortlisted" ||
+      value === "selected"
+    );
+  };
+
+  // =====================================================
+  // CHECK SELECTED
+  // =====================================================
+
+  const isSelected = (
+    status: string
+  ): boolean => {
+    return (
+      normalizeStatus(status) ===
+      "selected"
+    );
+  };
+
+  // =====================================================
   // STATUS STYLE
   // =====================================================
 
   const getStatusClass = (
     status: string
   ): string => {
-    const value = status
-      .toLowerCase()
-      .trim();
+    const value = normalizeStatus(status);
 
     if (value === "selected") {
       return "text-purple-400 bg-purple-500/10 border-purple-500/20";
@@ -188,17 +292,12 @@ export default function CandidateApplications() {
   const getStatusIcon = (
     status: string
   ) => {
-    const value = status
-      .toLowerCase()
-      .trim();
+    const value = normalizeStatus(status);
 
-    if (value === "selected") {
-      return (
-        <CheckCircle2 size={14} />
-      );
-    }
-
-    if (value === "shortlisted") {
+    if (
+      value === "selected" ||
+      value === "shortlisted"
+    ) {
       return (
         <CheckCircle2 size={14} />
       );
@@ -210,7 +309,9 @@ export default function CandidateApplications() {
       );
     }
 
-    return <Clock3 size={14} />;
+    return (
+      <Clock3 size={14} />
+    );
   };
 
   // =====================================================
@@ -226,7 +327,11 @@ export default function CandidateApplications() {
 
     const parsedDate = new Date(date);
 
-    if (Number.isNaN(parsedDate.getTime())) {
+    if (
+      Number.isNaN(
+        parsedDate.getTime()
+      )
+    ) {
       return date;
     }
 
@@ -239,6 +344,29 @@ export default function CandidateApplications() {
       }
     );
   };
+
+  // =====================================================
+  // CALCULATE SUMMARY COUNTS
+  // =====================================================
+
+  const totalApplications =
+    applications.length;
+
+  const shortlistedCount =
+    applications.filter(
+      (application) =>
+        isShortlisted(
+          application.status
+        )
+    ).length;
+
+  const selectedCount =
+    applications.filter(
+      (application) =>
+        isSelected(
+          application.status
+        )
+    ).length;
 
   // =====================================================
   // LOADING
@@ -271,14 +399,18 @@ export default function CandidateApplications() {
 
   return (
     <div className="min-h-screen bg-[#020617] text-slate-100">
+
       {/* =================================================
           HEADER
       ================================================= */}
 
       <header className="sticky top-0 z-50 border-b border-slate-800/80 bg-[#0b1120]/95 backdrop-blur-xl">
         <div className="max-w-7xl mx-auto px-6 py-4">
+
           <div className="flex items-center justify-between gap-4">
+
             <div>
+
               <p className="text-xs uppercase tracking-widest text-blue-400 font-medium">
                 Candidate Portal
               </p>
@@ -290,6 +422,7 @@ export default function CandidateApplications() {
               <p className="text-sm text-slate-500 mt-1">
                 Track all the jobs you have applied for.
               </p>
+
             </div>
 
             <button
@@ -300,6 +433,7 @@ export default function CandidateApplications() {
               disabled={loading}
               className="inline-flex items-center gap-2 px-4 py-2.5 rounded-xl border border-slate-700 bg-slate-900 hover:bg-slate-800 disabled:opacity-50 transition"
             >
+
               <RefreshCw
                 size={17}
                 className={
@@ -312,8 +446,11 @@ export default function CandidateApplications() {
               <span className="hidden sm:inline">
                 Refresh
               </span>
+
             </button>
+
           </div>
+
         </div>
       </header>
 
@@ -322,6 +459,7 @@ export default function CandidateApplications() {
       ================================================= */}
 
       <main className="max-w-7xl mx-auto px-6 py-8">
+
         {/* BACK BUTTON */}
 
         <button
@@ -334,19 +472,24 @@ export default function CandidateApplications() {
           className="inline-flex items-center gap-2 text-sm text-slate-400 hover:text-white transition mb-6"
         >
           <ArrowLeft size={17} />
+
           Back to Dashboard
         </button>
 
-        {/* ERROR */}
+        {/* =================================================
+            ERROR
+        ================================================= */}
 
         {error && (
           <div className="mb-6 flex items-start gap-3 bg-red-500/10 border border-red-500/20 rounded-xl p-5">
+
             <AlertCircle
               size={20}
               className="text-red-400 mt-0.5 flex-shrink-0"
             />
 
             <div>
+
               <p className="font-medium text-red-400">
                 Unable to load applications
               </p>
@@ -354,7 +497,9 @@ export default function CandidateApplications() {
               <p className="text-sm text-red-400/80 mt-1">
                 {error}
               </p>
+
             </div>
+
           </div>
         )}
 
@@ -364,12 +509,18 @@ export default function CandidateApplications() {
 
         {!error && (
           <div className="grid grid-cols-1 sm:grid-cols-3 gap-4 mb-8">
+
+            {/* TOTAL APPLICATIONS */}
+
             <div className="bg-[#0f172a] border border-slate-800 rounded-2xl p-5">
+
               <div className="w-10 h-10 rounded-xl bg-blue-500/10 flex items-center justify-center">
+
                 <FileText
                   size={20}
                   className="text-blue-400"
                 />
+
               </div>
 
               <p className="text-xs uppercase tracking-wider text-slate-500 mt-4">
@@ -377,16 +528,22 @@ export default function CandidateApplications() {
               </p>
 
               <p className="text-3xl font-bold text-white mt-1">
-                {applications.length}
+                {totalApplications}
               </p>
+
             </div>
 
+            {/* SHORTLISTED */}
+
             <div className="bg-[#0f172a] border border-slate-800 rounded-2xl p-5">
+
               <div className="w-10 h-10 rounded-xl bg-emerald-500/10 flex items-center justify-center">
+
                 <CheckCircle2
                   size={20}
                   className="text-emerald-400"
                 />
+
               </div>
 
               <p className="text-xs uppercase tracking-wider text-slate-500 mt-4">
@@ -394,23 +551,22 @@ export default function CandidateApplications() {
               </p>
 
               <p className="text-3xl font-bold text-white mt-1">
-                {
-                  applications.filter(
-                    (application) =>
-                      application.status
-                        .toLowerCase() ===
-                      "shortlisted"
-                  ).length
-                }
+                {shortlistedCount}
               </p>
+
             </div>
 
+            {/* SELECTED */}
+
             <div className="bg-[#0f172a] border border-slate-800 rounded-2xl p-5">
+
               <div className="w-10 h-10 rounded-xl bg-purple-500/10 flex items-center justify-center">
+
                 <Briefcase
                   size={20}
                   className="text-purple-400"
                 />
+
               </div>
 
               <p className="text-xs uppercase tracking-wider text-slate-500 mt-4">
@@ -418,16 +574,11 @@ export default function CandidateApplications() {
               </p>
 
               <p className="text-3xl font-bold text-white mt-1">
-                {
-                  applications.filter(
-                    (application) =>
-                      application.status
-                        .toLowerCase() ===
-                      "selected"
-                  ).length
-                }
+                {selectedCount}
               </p>
+
             </div>
+
           </div>
         )}
 
@@ -438,11 +589,14 @@ export default function CandidateApplications() {
         {!error &&
           applications.length === 0 && (
             <div className="bg-[#0f172a] border border-slate-800 rounded-2xl p-12 text-center">
+
               <div className="w-16 h-16 rounded-2xl bg-slate-800 mx-auto flex items-center justify-center">
+
                 <FileText
                   size={30}
                   className="text-slate-500"
                 />
+
               </div>
 
               <h2 className="text-xl font-semibold text-white mt-5">
@@ -466,6 +620,7 @@ export default function CandidateApplications() {
               >
                 Browse Jobs
               </button>
+
             </div>
           )}
 
@@ -476,6 +631,7 @@ export default function CandidateApplications() {
         {!error &&
           applications.length > 0 && (
             <div className="space-y-4">
+
               {applications.map(
                 (application) => (
                   <div
@@ -484,18 +640,24 @@ export default function CandidateApplications() {
                     }
                     className="bg-[#0f172a] border border-slate-800 rounded-2xl p-6 hover:border-slate-700 transition"
                   >
+
                     <div className="flex flex-col lg:flex-row lg:items-center lg:justify-between gap-6">
+
                       {/* LEFT */}
 
                       <div className="flex items-start gap-4 min-w-0">
+
                         <div className="w-12 h-12 rounded-xl bg-blue-500/10 border border-blue-500/20 flex items-center justify-center flex-shrink-0">
+
                           <Briefcase
                             size={22}
                             className="text-blue-400"
                           />
+
                         </div>
 
                         <div className="min-w-0">
+
                           <p className="text-xs uppercase tracking-wider text-slate-500">
                             Job Application
                           </p>
@@ -513,30 +675,41 @@ export default function CandidateApplications() {
                               application.application_id
                             }
                           </p>
+
                         </div>
+
                       </div>
 
                       {/* STATUS */}
 
                       <div>
+
                         <span
                           className={`inline-flex items-center gap-2 px-3 py-1.5 rounded-full border text-xs font-semibold ${getStatusClass(
                             application.status
                           )}`}
                         >
+
                           {getStatusIcon(
                             application.status
                           )}
 
                           {application.status}
+
                         </span>
+
                       </div>
+
                     </div>
 
                     {/* DETAILS */}
 
                     <div className="grid grid-cols-1 sm:grid-cols-2 gap-4 mt-6">
+
+                      {/* APPLIED DATE */}
+
                       <div className="bg-[#020617] rounded-xl p-4">
+
                         <Calendar
                           size={19}
                           className="text-blue-400"
@@ -551,9 +724,13 @@ export default function CandidateApplications() {
                             application.applied_date
                           )}
                         </p>
+
                       </div>
 
+                      {/* APPLICATION STATUS */}
+
                       <div className="bg-[#020617] rounded-xl p-4">
+
                         <Clock3
                           size={19}
                           className="text-blue-400"
@@ -566,13 +743,18 @@ export default function CandidateApplications() {
                         <p className="font-medium text-white mt-1">
                           {application.status}
                         </p>
+
                       </div>
+
                     </div>
+
                   </div>
                 )
               )}
+
             </div>
           )}
+
       </main>
     </div>
   );

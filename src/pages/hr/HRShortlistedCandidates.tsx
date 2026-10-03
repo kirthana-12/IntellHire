@@ -19,6 +19,8 @@ import {
   Brain,
 } from "lucide-react";
 
+import toast from "react-hot-toast";
+
 import { supabase } from "../../lib/supabase";
 
 // =========================================================
@@ -38,10 +40,13 @@ interface ShortlistedCandidate {
   shortlisted_id: number;
   application_id: number;
   screening_id: number;
+
   shortlisted_date: string;
+
+  // AI shortlist status
   shortlist_status: string;
 
-  // Application status
+  // Current recruitment status
   application_status: string;
 
   candidate_id: number;
@@ -91,34 +96,18 @@ export default function HRShortlistedCandidates() {
     useState<ShortlistedCandidate[]>([]);
 
   const [searchTerm, setSearchTerm] =
-    useState("");
+    useState<string>("");
 
   const [loading, setLoading] =
-    useState(true);
+    useState<boolean>(true);
 
   const [error, setError] =
-    useState("");
+    useState<string>("");
 
-  // Tracks which application is currently being updated
   const [
     updatingApplicationId,
     setUpdatingApplicationId,
   ] = useState<number | null>(null);
-
-  // =======================================================
-  // INTERVIEW MAP
-  //
-  // shortlisted_id -> interview_id
-  //
-  // Example:
-  //
-  // {
-  //   9: 7
-  // }
-  //
-  // means shortlisted candidate #9 already
-  // has interview #7.
-  // =======================================================
 
   const [interviewMap, setInterviewMap] =
     useState<Record<number, number>>({});
@@ -129,10 +118,29 @@ export default function HRShortlistedCandidates() {
 
   useEffect(() => {
     const loadShortlistedCandidates =
-      async () => {
+      async (): Promise<void> => {
         try {
           setLoading(true);
           setError("");
+
+          // =================================================
+          // CHECK HR LOGIN
+          // =================================================
+
+          const {
+            data: { user },
+            error: userError,
+          } = await supabase.auth.getUser();
+
+          if (userError || !user) {
+            toast.error("Please login as HR.");
+
+            navigate("/hr/login", {
+              replace: true,
+            });
+
+            return;
+          }
 
           // =================================================
           // LOAD SHORTLISTED CANDIDATES
@@ -149,31 +157,28 @@ export default function HRShortlistedCandidates() {
               screening_id,
               shortlisted_date,
               status,
-
               application!inner (
+                application_id,
                 candidate_id,
                 job_id,
                 resume_id,
+                applied_date,
                 status,
-
                 candidate!inner (
                   candidate_id,
                   name,
                   email
                 ),
-
                 job_posting!inner (
                   job_id,
                   job_title
                 ),
-
                 resume!inner (
                   resume_id,
                   file_name,
                   file_path
                 )
               ),
-
               ai_resume_screening!inner (
                 screening_id,
                 extracted_skills,
@@ -206,7 +211,7 @@ export default function HRShortlistedCandidates() {
           // NO DATA
           // =================================================
 
-          if (!data) {
+          if (!data || data.length === 0) {
             setCandidates([]);
             setFilteredCandidates([]);
             setInterviewMap({});
@@ -218,80 +223,98 @@ export default function HRShortlistedCandidates() {
           // =================================================
 
           const formattedData: ShortlistedCandidate[] =
-            data.map((item: any) => ({
-              shortlisted_id: Number(
-                item.shortlisted_id
-              ),
+            data.map((item: any) => {
+              const application =
+                item.application;
 
-              application_id: Number(
-                item.application_id
-              ),
+              const screening =
+                item.ai_resume_screening;
 
-              screening_id: Number(
-                item.screening_id
-              ),
+              return {
+                shortlisted_id:
+                  Number(
+                    item.shortlisted_id
+                  ),
 
-              shortlisted_date:
-                item.shortlisted_date,
+                application_id:
+                  Number(
+                    item.application_id
+                  ),
 
-              shortlist_status:
-                item.status,
+                screening_id:
+                  Number(
+                    item.screening_id
+                  ),
 
-              application_status:
-                item.application?.status ||
-                "Applied",
+                shortlisted_date:
+                  item.shortlisted_date ?? "",
 
-              candidate_id: Number(
-                item.application.candidate_id
-              ),
+                shortlist_status:
+                  item.status ??
+                  "Shortlisted",
 
-              candidate_name:
-                item.application.candidate.name,
+                // IMPORTANT:
+                // Recruitment progress comes from
+                // application.status
+                application_status:
+                  application?.status ??
+                  "Applied",
 
-              candidate_email:
-                item.application.candidate.email,
+                candidate_id:
+                  Number(
+                    application?.candidate_id ?? 0
+                  ),
 
-              job_id: Number(
-                item.application.job_id
-              ),
+                candidate_name:
+                  application?.candidate?.name ??
+                  "Unknown Candidate",
 
-              job_title:
-                item.application.job_posting.job_title,
+                candidate_email:
+                  application?.candidate?.email ??
+                  "",
 
-              resume_id: Number(
-                item.application.resume_id
-              ),
+                job_id:
+                  Number(
+                    application?.job_id ?? 0
+                  ),
 
-              file_name:
-                item.application.resume.file_name,
+                job_title:
+                  application?.job_posting?.job_title ??
+                  "Unknown Job",
 
-              file_path:
-                item.application.resume.file_path,
+                resume_id:
+                  Number(
+                    application?.resume_id ?? 0
+                  ),
 
-              extracted_skills:
-                item.ai_resume_screening
-                  .extracted_skills,
+                file_name:
+                  application?.resume?.file_name ??
+                  "Resume unavailable",
 
-              ai_summary:
-                item.ai_resume_screening
-                  .ai_summary,
+                file_path:
+                  application?.resume?.file_path ??
+                  "",
 
-              ai_score: Number(
-                item.ai_resume_screening.ai_score
-              ),
-            }));
+                extracted_skills:
+                  screening?.extracted_skills ??
+                  "",
+
+                ai_summary:
+                  screening?.ai_summary ??
+                  "",
+
+                ai_score:
+                  Number(
+                    screening?.ai_score ?? 0
+                  ),
+              };
+            });
 
           setCandidates(formattedData);
           setFilteredCandidates(formattedData);
 
           // =================================================
           // LOAD EXISTING INTERVIEWS
-          //
-          // Existing interview:
-          //     Show RESCHEDULE
-          //
-          // No interview:
-          //     Show SCHEDULE
           // =================================================
 
           const {
@@ -315,7 +338,6 @@ export default function HRShortlistedCandidates() {
               interviewError
             );
 
-            // Do not block the shortlisted page
             setInterviewMap({});
           } else {
             const map: Record<
@@ -329,16 +351,17 @@ export default function HRShortlistedCandidates() {
               (
                 interview: InterviewRecord
               ) => {
-                // Only keep the latest interview
-                // for each shortlisted candidate.
-
                 if (
                   !map[
-                    interview.shortlisted_id
+                    Number(
+                      interview.shortlisted_id
+                    )
                   ]
                 ) {
                   map[
-                    interview.shortlisted_id
+                    Number(
+                      interview.shortlisted_id
+                    )
                   ] =
                     Number(
                       interview.interview_id
@@ -366,19 +389,23 @@ export default function HRShortlistedCandidates() {
       };
 
     void loadShortlistedCandidates();
-  }, []);
+  }, [navigate]);
 
   // =======================================================
   // SEARCH
   // =======================================================
 
   useEffect(() => {
-    const search = searchTerm
-      .trim()
-      .toLowerCase();
+    const search =
+      searchTerm
+        .trim()
+        .toLowerCase();
 
     if (!search) {
-      setFilteredCandidates(candidates);
+      setFilteredCandidates(
+        candidates
+      );
+
       return;
     }
 
@@ -418,7 +445,9 @@ export default function HRShortlistedCandidates() {
             .includes(search)
       );
 
-    setFilteredCandidates(filtered);
+    setFilteredCandidates(
+      filtered
+    );
   }, [
     searchTerm,
     candidates,
@@ -432,7 +461,7 @@ export default function HRShortlistedCandidates() {
     async (
       applicationId: number,
       newStatus: string
-    ) => {
+    ): Promise<void> => {
       try {
         setUpdatingApplicationId(
           applicationId
@@ -440,7 +469,12 @@ export default function HRShortlistedCandidates() {
 
         setError("");
 
+        // =================================================
+        // UPDATE APPLICATION TABLE
+        // =================================================
+
         const {
+          data: updatedApplication,
           error: updateError,
         } = await supabase
           .from("application")
@@ -450,7 +484,11 @@ export default function HRShortlistedCandidates() {
           .eq(
             "application_id",
             applicationId
-          );
+          )
+          .select(
+            "application_id,status"
+          )
+          .maybeSingle();
 
         if (updateError) {
           console.error(
@@ -463,8 +501,38 @@ export default function HRShortlistedCandidates() {
               "Unable to update application status."
           );
 
+          toast.error(
+            "Unable to update application status."
+          );
+
           return;
         }
+
+        // =================================================
+        // CHECK THAT SUPABASE REALLY UPDATED THE ROW
+        // =================================================
+
+        if (!updatedApplication) {
+          setError(
+            "The application status was not updated. Please check your Supabase RLS policy."
+          );
+
+          toast.error(
+            "Status was not saved."
+          );
+
+          return;
+        }
+
+        // =================================================
+        // USE THE STATUS RETURNED FROM DATABASE
+        // =================================================
+
+        const savedStatus =
+          String(
+            updatedApplication.status ??
+              newStatus
+          );
 
         // =================================================
         // UPDATE UI IMMEDIATELY
@@ -479,10 +547,14 @@ export default function HRShortlistedCandidates() {
                   ? {
                       ...candidate,
                       application_status:
-                        newStatus,
+                        savedStatus,
                     }
                   : candidate
             )
+        );
+
+        toast.success(
+          `Application status updated to ${savedStatus}.`
         );
       } catch (err) {
         console.error(
@@ -490,11 +562,14 @@ export default function HRShortlistedCandidates() {
           err
         );
 
-        setError(
+        const message =
           err instanceof Error
             ? err.message
-            : "Unable to update application status."
-        );
+            : "Unable to update application status.";
+
+        setError(message);
+
+        toast.error(message);
       } finally {
         setUpdatingApplicationId(
           null
@@ -508,19 +583,15 @@ export default function HRShortlistedCandidates() {
 
   const handleViewResume = async (
     candidate: ShortlistedCandidate
-  ) => {
+  ): Promise<void> => {
     try {
       if (!candidate.file_path) {
-        alert(
+        toast.error(
           "Resume file path was not found."
         );
 
         return;
       }
-
-      // file_path points to TXT.
-      // Original PDF uses the same path/name
-      // with .pdf instead of .txt.
 
       const pdfPath =
         candidate.file_path.replace(
@@ -547,7 +618,7 @@ export default function HRShortlistedCandidates() {
           error
         );
 
-        alert(
+        toast.error(
           "Unable to open resume."
         );
 
@@ -565,7 +636,7 @@ export default function HRShortlistedCandidates() {
         err
       );
 
-      alert(
+      toast.error(
         "Unable to open resume."
       );
     }
@@ -577,7 +648,7 @@ export default function HRShortlistedCandidates() {
 
   const handleViewCandidate = (
     candidateId: number
-  ) => {
+  ): void => {
     navigate(
       `/hr/candidates/${candidateId}`
     );
@@ -589,7 +660,7 @@ export default function HRShortlistedCandidates() {
 
   const handleGenerateQuestions = (
     shortlistedId: number
-  ) => {
+  ): void => {
     navigate(
       `/hr/shortlisted/${shortlistedId}/generate-questions`
     );
@@ -601,17 +672,11 @@ export default function HRShortlistedCandidates() {
 
   const handleInterviewAction = (
     candidate: ShortlistedCandidate
-  ) => {
+  ): void => {
     const existingInterviewId =
       interviewMap[
         candidate.shortlisted_id
       ];
-
-    // =================================================
-    // EXISTING INTERVIEW
-    // → RESCHEDULE
-    // → EDIT EXISTING INTERVIEW
-    // =================================================
 
     if (existingInterviewId) {
       navigate(
@@ -621,14 +686,52 @@ export default function HRShortlistedCandidates() {
       return;
     }
 
-    // =================================================
-    // NO INTERVIEW
-    // → FIRST SCHEDULE
-    // =================================================
-
     navigate(
       `/hr/interviews/create/${candidate.shortlisted_id}`
     );
+  };
+
+  // =======================================================
+  // STATUS BADGE CLASS
+  // =======================================================
+
+  const getStatusClass = (
+    status: string
+  ): string => {
+    const normalized =
+      status
+        .trim()
+        .toLowerCase();
+
+    if (normalized === "selected") {
+      return "bg-emerald-500/10 border-emerald-500/20 text-emerald-400";
+    }
+
+    if (normalized === "rejected") {
+      return "bg-red-500/10 border-red-500/20 text-red-400";
+    }
+
+    if (
+      normalized ===
+      "interview scheduled"
+    ) {
+      return "bg-purple-500/10 border-purple-500/20 text-purple-400";
+    }
+
+    if (
+      normalized ===
+      "under review"
+    ) {
+      return "bg-yellow-500/10 border-yellow-500/20 text-yellow-400";
+    }
+
+    if (
+      normalized === "shortlisted"
+    ) {
+      return "bg-blue-500/10 border-blue-500/20 text-blue-400";
+    }
+
+    return "bg-slate-500/10 border-slate-500/20 text-slate-400";
   };
 
   // =======================================================
@@ -659,9 +762,7 @@ export default function HRShortlistedCandidates() {
   return (
     <div className="min-h-screen bg-[#020617] text-white">
 
-      {/* ===================================================
-          HEADER
-      =================================================== */}
+      {/* HEADER */}
 
       <header className="border-b border-slate-800 bg-[#0f172a]">
         <div className="max-w-7xl mx-auto px-6 py-5">
@@ -683,15 +784,11 @@ export default function HRShortlistedCandidates() {
         </div>
       </header>
 
-      {/* ===================================================
-          MAIN
-      =================================================== */}
+      {/* MAIN */}
 
       <main className="max-w-7xl mx-auto px-6 py-10">
 
-        {/* =================================================
-            TITLE
-        ================================================= */}
+        {/* TITLE */}
 
         <div className="mb-8">
 
@@ -723,9 +820,7 @@ export default function HRShortlistedCandidates() {
 
         </div>
 
-        {/* =================================================
-            ERROR
-        ================================================= */}
+        {/* ERROR */}
 
         {error && (
           <div className="mb-6 p-4 rounded-xl bg-red-500/10 border border-red-500/30 flex items-start gap-3">
@@ -742,9 +837,7 @@ export default function HRShortlistedCandidates() {
           </div>
         )}
 
-        {/* =================================================
-            SEARCH
-        ================================================= */}
+        {/* SEARCH */}
 
         <section className="bg-[#111827] border border-slate-800 rounded-2xl p-4 mb-6">
 
@@ -771,13 +864,10 @@ export default function HRShortlistedCandidates() {
 
         </section>
 
-        {/* =================================================
-            EMPTY
-        ================================================= */}
+        {/* EMPTY */}
 
         {!error &&
           candidates.length === 0 && (
-
             <div className="bg-[#111827] border border-slate-800 rounded-2xl p-12 text-center">
 
               <CheckCircle
@@ -797,14 +887,11 @@ export default function HRShortlistedCandidates() {
             </div>
           )}
 
-        {/* =================================================
-            SEARCH NO RESULTS
-        ================================================= */}
+        {/* SEARCH NO RESULTS */}
 
         {!error &&
           candidates.length > 0 &&
           filteredCandidates.length === 0 && (
-
             <div className="bg-[#111827] border border-slate-800 rounded-2xl p-12 text-center">
 
               <Search
@@ -823,9 +910,7 @@ export default function HRShortlistedCandidates() {
             </div>
           )}
 
-        {/* =================================================
-            CANDIDATE CARDS
-        ================================================= */}
+        {/* CANDIDATE CARDS */}
 
         <div className="grid gap-6">
 
@@ -843,7 +928,6 @@ export default function HRShortlistedCandidates() {
                 );
 
               return (
-
                 <div
                   key={
                     candidate.shortlisted_id
@@ -851,9 +935,7 @@ export default function HRShortlistedCandidates() {
                   className="bg-[#111827] border border-slate-800 rounded-2xl p-6 hover:border-slate-700 transition"
                 >
 
-                  {/* ========================================
-                      TOP
-                  ======================================== */}
+                  {/* TOP */}
 
                   <div className="flex flex-col lg:flex-row lg:items-start lg:justify-between gap-6">
 
@@ -886,9 +968,7 @@ export default function HRShortlistedCandidates() {
 
                     </div>
 
-                    {/* ======================================
-                        AI SCORE
-                    ====================================== */}
+                    {/* AI SCORE */}
 
                     <div className="flex items-center gap-3">
 
@@ -919,9 +999,7 @@ export default function HRShortlistedCandidates() {
 
                   </div>
 
-                  {/* ========================================
-                      DETAILS
-                  ======================================== */}
+                  {/* DETAILS */}
 
                   <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-4 mt-6">
 
@@ -989,7 +1067,7 @@ export default function HRShortlistedCandidates() {
                         SHORTLIST STATUS
                       </div>
 
-                      <p className="text-sm font-semibold text-emerald-400 mt-2">
+                      <p className="text-sm font-semibold text-blue-400 mt-2">
                         {
                           candidate.shortlist_status
                         }
@@ -999,9 +1077,7 @@ export default function HRShortlistedCandidates() {
 
                   </div>
 
-                  {/* ========================================
-                      APPLICATION STATUS
-                  ======================================== */}
+                  {/* APPLICATION STATUS */}
 
                   <div className="mt-5 bg-[#0f172a] rounded-xl p-4">
 
@@ -1023,12 +1099,10 @@ export default function HRShortlistedCandidates() {
 
                         {updatingApplicationId ===
                           candidate.application_id && (
-
                           <Loader2
                             size={18}
                             className="animate-spin text-blue-400"
                           />
-
                         )}
 
                         <select
@@ -1045,20 +1119,20 @@ export default function HRShortlistedCandidates() {
                               event.target.value
                             )
                           }
-                          className="bg-[#020617] border border-slate-700 text-slate-200 rounded-lg px-4 py-2.5 text-sm font-medium outline-none focus:border-blue-500 transition disabled:opacity-60"
+                          className={`bg-[#020617] border border-slate-700 rounded-lg px-4 py-2.5 text-sm font-medium outline-none focus:border-blue-500 transition disabled:opacity-60 ${getStatusClass(
+                            candidate.application_status
+                          )}`}
                         >
 
                           {APPLICATION_STATUSES.map(
                             (status) => (
-
                               <option
                                 key={status}
                                 value={status}
-                                className="bg-[#020617]"
+                                className="bg-[#020617] text-white"
                               >
                                 {status}
                               </option>
-
                             )
                           )}
 
@@ -1070,9 +1144,7 @@ export default function HRShortlistedCandidates() {
 
                   </div>
 
-                  {/* ========================================
-                      SKILLS
-                  ======================================== */}
+                  {/* SKILLS */}
 
                   <div className="mt-5">
 
@@ -1089,14 +1161,12 @@ export default function HRShortlistedCandidates() {
                             skill,
                             index
                           ) => (
-
                             <span
                               key={index}
                               className="px-3 py-1.5 rounded-lg bg-blue-500/10 border border-blue-500/20 text-blue-300 text-xs"
                             >
                               {skill.trim()}
                             </span>
-
                           )
                         )}
 
@@ -1104,9 +1174,7 @@ export default function HRShortlistedCandidates() {
 
                   </div>
 
-                  {/* ========================================
-                      AI SUMMARY
-                  ======================================== */}
+                  {/* AI SUMMARY */}
 
                   <div className="mt-5">
 
@@ -1126,9 +1194,7 @@ export default function HRShortlistedCandidates() {
 
                   </div>
 
-                  {/* ========================================
-                      INTERVIEW STATUS
-                  ======================================== */}
+                  {/* INTERVIEW STATUS */}
 
                   <div className="mt-5 bg-[#0f172a] rounded-xl p-4">
 
@@ -1141,16 +1207,12 @@ export default function HRShortlistedCandidates() {
                         </p>
 
                         <p className="text-xs text-slate-500 mt-1">
-
                           {hasInterview
                             ? `Interview #${existingInterviewId} is already scheduled.`
                             : "No interview has been scheduled yet."}
-
                         </p>
 
                       </div>
-
-                      {/* SCHEDULE / RESCHEDULE */}
 
                       <button
                         type="button"
@@ -1176,33 +1238,25 @@ export default function HRShortlistedCandidates() {
 
                   </div>
 
-                  {/* ========================================
-                      ACTIONS
-                  ======================================== */}
+                  {/* ACTIONS */}
 
                   <div className="flex flex-col sm:flex-row gap-3 mt-6">
-
-                    {/* VIEW RESUME */}
 
                     <button
                       type="button"
                       onClick={() =>
-                        handleViewResume(
+                        void handleViewResume(
                           candidate
                         )
                       }
                       className="flex-1 inline-flex items-center justify-center gap-2 bg-blue-600 hover:bg-blue-500 px-5 py-3 rounded-xl font-semibold transition"
                     >
-
                       <FileText
                         size={18}
                       />
 
                       View Resume
-
                     </button>
-
-                    {/* VIEW CANDIDATE */}
 
                     <button
                       type="button"
@@ -1213,16 +1267,12 @@ export default function HRShortlistedCandidates() {
                       }
                       className="flex-1 inline-flex items-center justify-center gap-2 border border-slate-700 hover:bg-slate-800 px-5 py-3 rounded-xl font-semibold transition"
                     >
-
                       <User
                         size={18}
                       />
 
                       View Candidate
-
                     </button>
-
-                    {/* GENERATE QUESTIONS */}
 
                     <button
                       type="button"
@@ -1233,19 +1283,16 @@ export default function HRShortlistedCandidates() {
                       }
                       className="flex-1 inline-flex items-center justify-center gap-2 bg-blue-600 hover:bg-blue-500 px-5 py-3 rounded-xl font-semibold transition"
                     >
-
                       <Brain
                         size={18}
                       />
 
                       Generate Questions
-
                     </button>
 
                   </div>
 
                 </div>
-
               );
             }
           )}

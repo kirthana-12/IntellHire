@@ -46,6 +46,12 @@ import HRInterviewDetails from "../pages/hr/HRInterviewDetails";
 import HRNotifications from "../pages/hr/HRNotifications";
 
 /* =====================================================
+   HR REPORTS
+===================================================== */
+
+import HRReports from "../pages/hr/HRReports";
+
+/* =====================================================
    CANDIDATE HOME
 ===================================================== */
 
@@ -73,7 +79,6 @@ import CandidateResumeUpload from "../pages/candidate/CandidateResumeUpload";
 import CandidateApplications from "../pages/candidate/CandidateApplications";
 import CandidateShortlisted from "../pages/candidate/CandidateShortlisted";
 
-/* IMPORTANT */
 import CandidateSelected from "../pages/candidate/CandidateSelected";
 
 import CandidateInterviews from "../pages/candidate/CandidateInterviews";
@@ -81,7 +86,6 @@ import CandidateInterviewDetails from "../pages/candidate/CandidateInterviewDeta
 
 import CandidateProfile from "../pages/candidate/CandidateProfile";
 import CandidateNotifications from "../pages/candidate/CandidateNotifications";
-
 
 /* =====================================================
    PROTECTED ROUTE
@@ -96,21 +100,16 @@ function ProtectedRoute({
   children,
   loginPath,
 }: ProtectedRouteProps) {
-
-  const [loading, setLoading] = useState(true);
+  const [loading, setLoading] = useState<boolean>(true);
 
   const [isAuthenticated, setIsAuthenticated] =
-    useState(false);
-
+    useState<boolean>(false);
 
   useEffect(() => {
-
     let mounted = true;
 
-    const checkSession = async () => {
-
+    const checkSession = async (): Promise<void> => {
       try {
-
         const {
           data: { session },
           error,
@@ -121,22 +120,16 @@ function ProtectedRoute({
         }
 
         if (error) {
-
           console.error(
             "Session check error:",
             error
           );
 
           setIsAuthenticated(false);
-
         } else {
-
           setIsAuthenticated(Boolean(session));
-
         }
-
       } catch (error) {
-
         console.error(
           "Authentication check failed:",
           error
@@ -145,58 +138,42 @@ function ProtectedRoute({
         if (mounted) {
           setIsAuthenticated(false);
         }
-
       } finally {
-
         if (mounted) {
           setLoading(false);
         }
-
       }
-
     };
 
     void checkSession();
-
 
     const {
       data: { subscription },
     } = supabase.auth.onAuthStateChange(
       (_event, session) => {
-
         if (!mounted) {
           return;
         }
 
         setIsAuthenticated(Boolean(session));
         setLoading(false);
-
       }
     );
 
-
     return () => {
-
       mounted = false;
-
       subscription.unsubscribe();
-
     };
-
   }, []);
-
 
   /* =====================================================
      LOADING
   ===================================================== */
 
   if (loading) {
-
     return (
       <div className="min-h-screen bg-[#020617] text-white flex items-center justify-center">
-
         <div className="text-center">
-
           <div className="w-10 h-10 border-2 border-blue-500/30 border-t-blue-500 rounded-full animate-spin mx-auto" />
 
           <p className="text-lg font-medium mt-4">
@@ -206,47 +183,35 @@ function ProtectedRoute({
           <p className="text-sm text-slate-500 mt-1">
             Checking your session
           </p>
-
         </div>
-
       </div>
     );
   }
-
 
   /* =====================================================
      NOT AUTHENTICATED
   ===================================================== */
 
   if (!isAuthenticated) {
-
     return (
       <Navigate
         to={loginPath}
         replace
       />
     );
-
   }
 
-
   return <>{children}</>;
-
 }
-
 
 /* =====================================================
    APP ROUTES
 ===================================================== */
 
 function AppRoutes() {
-
   return (
-
     <BrowserRouter>
-
       <Routes>
-
 
         {/* =================================================
             PUBLIC CANDIDATE HOME
@@ -261,7 +226,6 @@ function AppRoutes() {
           path="/candidate"
           element={<CandidateHome />}
         />
-
 
         {/* =================================================
             HR AUTH
@@ -287,7 +251,6 @@ function AppRoutes() {
           element={<ResetPassword />}
         />
 
-
         {/* =================================================
             HR DASHBOARD
         ================================================= */}
@@ -300,7 +263,6 @@ function AppRoutes() {
             </ProtectedRoute>
           }
         />
-
 
         {/* =================================================
             HR JOBS
@@ -352,7 +314,6 @@ function AppRoutes() {
           }
         />
 
-
         {/* =================================================
             HR CANDIDATES
         ================================================= */}
@@ -366,6 +327,10 @@ function AppRoutes() {
           }
         />
 
+        {/* IMPORTANT:
+            View Candidate route
+        */}
+
         <Route
           path="/hr/candidates/:candidateId"
           element={
@@ -375,6 +340,10 @@ function AppRoutes() {
           }
         />
 
+        {/* =================================================
+            HR RESUME VIEWER
+        ================================================= */}
+
         <Route
           path="/hr/candidates/:candidateId/resume"
           element={
@@ -383,7 +352,6 @@ function AppRoutes() {
             </ProtectedRoute>
           }
         />
-
 
         {/* =================================================
             HR AI SCREENING
@@ -398,7 +366,6 @@ function AppRoutes() {
           }
         />
 
-
         {/* =================================================
             HR SHORTLISTED
         ================================================= */}
@@ -412,9 +379,8 @@ function AppRoutes() {
           }
         />
 
-
         {/* =================================================
-            HR SELECTED
+            HR SELECTED CANDIDATES
         ================================================= */}
 
         <Route
@@ -425,7 +391,6 @@ function AppRoutes() {
             </ProtectedRoute>
           }
         />
-
 
         {/* =================================================
             HR GENERATE QUESTIONS
@@ -439,7 +404,6 @@ function AppRoutes() {
             </ProtectedRoute>
           }
         />
-
 
         {/* =================================================
             HR INTERVIEWS
@@ -481,7 +445,6 @@ function AppRoutes() {
           }
         />
 
-
         {/* =================================================
             HR NOTIFICATIONS
         ================================================= */}
@@ -495,6 +458,18 @@ function AppRoutes() {
           }
         />
 
+        {/* =================================================
+            HR REPORTS
+        ================================================= */}
+
+        <Route
+          path="/hr/reports"
+          element={
+            <ProtectedRoute loginPath="/hr/login">
+              <HRReports />
+            </ProtectedRoute>
+          }
+        />
 
         {/* =================================================
             CANDIDATE AUTH
@@ -520,7 +495,6 @@ function AppRoutes() {
           element={<CandidateResetPassword />}
         />
 
-
         {/* =================================================
             CANDIDATE DASHBOARD
         ================================================= */}
@@ -533,7 +507,6 @@ function AppRoutes() {
             </ProtectedRoute>
           }
         />
-
 
         {/* =================================================
             CANDIDATE JOBS
@@ -566,7 +539,6 @@ function AppRoutes() {
           }
         />
 
-
         {/* =================================================
             CANDIDATE APPLICATIONS
         ================================================= */}
@@ -579,7 +551,6 @@ function AppRoutes() {
             </ProtectedRoute>
           }
         />
-
 
         {/* =================================================
             CANDIDATE SHORTLISTED
@@ -594,10 +565,8 @@ function AppRoutes() {
           }
         />
 
-
         {/* =================================================
             CANDIDATE SELECTED
-            THIS WAS MISSING
         ================================================= */}
 
         <Route
@@ -608,7 +577,6 @@ function AppRoutes() {
             </ProtectedRoute>
           }
         />
-
 
         {/* =================================================
             CANDIDATE RESUME
@@ -622,7 +590,6 @@ function AppRoutes() {
             </ProtectedRoute>
           }
         />
-
 
         {/* =================================================
             CANDIDATE INTERVIEWS
@@ -646,7 +613,6 @@ function AppRoutes() {
           }
         />
 
-
         {/* =================================================
             CANDIDATE PROFILE
         ================================================= */}
@@ -659,7 +625,6 @@ function AppRoutes() {
             </ProtectedRoute>
           }
         />
-
 
         {/* =================================================
             CANDIDATE NOTIFICATIONS
@@ -674,6 +639,33 @@ function AppRoutes() {
           }
         />
 
+        {/* =================================================
+            UNKNOWN HR URL
+        ================================================= */}
+
+        <Route
+          path="/hr/*"
+          element={
+            <Navigate
+              to="/hr/dashboard"
+              replace
+            />
+          }
+        />
+
+        {/* =================================================
+            UNKNOWN CANDIDATE URL
+        ================================================= */}
+
+        <Route
+          path="/candidate/*"
+          element={
+            <Navigate
+              to="/candidate"
+              replace
+            />
+          }
+        />
 
         {/* =================================================
             UNKNOWN URL
@@ -690,7 +682,6 @@ function AppRoutes() {
         />
 
       </Routes>
-
     </BrowserRouter>
   );
 }

@@ -1,5 +1,6 @@
 import { useState, type FormEvent } from "react";
 import { Link, useNavigate } from "react-router-dom";
+
 import {
   User,
   Mail,
@@ -15,6 +16,7 @@ import {
   Sparkles,
   ArrowLeft,
 } from "lucide-react";
+
 import { supabase } from "../../lib/supabase";
 import toast from "react-hot-toast";
 
@@ -25,90 +27,252 @@ export default function CandidateSignup() {
   // FORM STATE
   // =====================================================
 
-  const [name, setName] = useState("");
-  const [email, setEmail] = useState("");
-  const [phone, setPhone] = useState("");
-  const [education, setEducation] = useState("");
-  const [experience, setExperience] = useState("");
-  const [skills, setSkills] = useState("");
-  const [password, setPassword] = useState("");
+  const [name, setName] = useState<string>("");
+  const [email, setEmail] = useState<string>("");
+  const [phone, setPhone] = useState<string>("");
+  const [education, setEducation] = useState<string>("");
+  const [experience, setExperience] = useState<string>("");
+  const [skills, setSkills] = useState<string>("");
+  const [password, setPassword] = useState<string>("");
   const [confirmPassword, setConfirmPassword] =
-    useState("");
+    useState<string>("");
 
   const [showPassword, setShowPassword] =
-    useState(false);
+    useState<boolean>(false);
 
   const [showConfirmPassword, setShowConfirmPassword] =
-    useState(false);
+    useState<boolean>(false);
 
-  const [loading, setLoading] = useState(false);
+  const [loading, setLoading] = useState<boolean>(false);
 
   // =====================================================
-  // SIGNUP
+  // VALIDATION REGEX
+  // =====================================================
+
+  // Full Name
+  // Only letters and spaces are allowed.
+  const nameRegex: RegExp =
+    /^[A-Za-z]+(?:[A-Za-z ]*[A-Za-z])?$/;
+
+  // Email
+  // Requirements:
+  // - At least one letter
+  // - At least one number
+  // - Must contain @
+  // - Must contain a valid domain
+  //
+  // Example:
+  // john123@gmail.com      VALID
+  // abc12@yahoo.com        VALID
+  // john@gmail.com         INVALID - no number
+  // 123456@gmail.com       INVALID - no letter
+  const emailRegex: RegExp =
+    /^(?=.*[A-Za-z])(?=.*[0-9])[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,}$/;
+
+  // Phone
+  // Exactly 10 digits.
+  // Numbers only.
+  const phoneRegex: RegExp =
+    /^[0-9]{10}$/;
+
+  // Education
+  // Letters, spaces and common academic symbols.
+  const educationRegex: RegExp =
+    /^[A-Za-z]+(?:[A-Za-z .,&/()'-]*[A-Za-z.)'-])?$/;
+
+  // Experience
+  // Examples:
+  // Fresher
+  // 1 year
+  // 2 years
+  // 1.5 years
+  // 3+ years
+  const experienceRegex: RegExp =
+    /^(fresher|[0-9]+(?:\.[0-9]+)?\s*(?:year|years)(?:\s*\+)?)$/i;
+
+  // Skills
+  // Letters and common separators.
+  const skillsRegex: RegExp =
+    /^[A-Za-z]+(?:[A-Za-z ,.&/+#-]*[A-Za-z+#-])?$/;
+
+  // Strong Password
+  // Minimum 8 characters
+  // At least 1 uppercase
+  // At least 1 lowercase
+  // At least 1 number
+  // At least 1 special character
+  const strongPasswordRegex: RegExp =
+    /^(?=.*[a-z])(?=.*[A-Z])(?=.*[0-9])(?=.*[^A-Za-z0-9]).{8,}$/;
+
+  // =====================================================
+  // SIGNUP FUNCTION
   // =====================================================
 
   const handleSubmit = async (
     event: FormEvent<HTMLFormElement>
-  ) => {
+  ): Promise<void> => {
     event.preventDefault();
 
-    // ---------------------------------------------------
-    // BASIC VALIDATION
-    // ---------------------------------------------------
+    // ===================================================
+    // TRIM VALUES
+    // ===================================================
 
-    const trimmedName = name.trim();
-    const trimmedEmail = email.trim().toLowerCase();
-    const trimmedPhone = phone.trim();
-    const trimmedEducation = education.trim();
-    const trimmedExperience = experience.trim();
-    const trimmedSkills = skills.trim();
+    const trimmedName: string = name.trim();
+    const trimmedEmail: string =
+      email.trim().toLowerCase();
+    const trimmedPhone: string = phone.trim();
+    const trimmedEducation: string =
+      education.trim();
+    const trimmedExperience: string =
+      experience.trim();
+    const trimmedSkills: string =
+      skills.trim();
+
+    // ===================================================
+    // NAME VALIDATION
+    // ===================================================
 
     if (!trimmedName) {
       toast.error("Please enter your full name.");
       return;
     }
 
-    if (!trimmedEmail) {
-      toast.error("Please enter your email.");
+    if (!nameRegex.test(trimmedName)) {
+      toast.error(
+        "Name can contain letters and spaces only. Numbers are not allowed."
+      );
       return;
     }
+
+    // ===================================================
+    // EMAIL VALIDATION
+    // ===================================================
+
+    if (!trimmedEmail) {
+      toast.error(
+        "Please enter your email address."
+      );
+      return;
+    }
+
+    if (!emailRegex.test(trimmedEmail)) {
+      toast.error(
+        "Email must contain at least one letter, one number, and a valid email format."
+      );
+      return;
+    }
+
+    // ===================================================
+    // PHONE VALIDATION
+    // ===================================================
 
     if (!trimmedPhone) {
-      toast.error("Please enter your phone number.");
+      toast.error(
+        "Please enter your phone number."
+      );
       return;
     }
+
+    if (!phoneRegex.test(trimmedPhone)) {
+      toast.error(
+        "Phone number must contain exactly 10 digits."
+      );
+      return;
+    }
+
+    // ===================================================
+    // EDUCATION VALIDATION
+    // ===================================================
 
     if (!trimmedEducation) {
-      toast.error("Please enter your education.");
+      toast.error(
+        "Please enter your education."
+      );
       return;
     }
+
+    if (!educationRegex.test(trimmedEducation)) {
+      toast.error(
+        "Education can contain letters and common academic symbols only. Numbers are not allowed."
+      );
+      return;
+    }
+
+    // ===================================================
+    // EXPERIENCE VALIDATION
+    // ===================================================
 
     if (!trimmedExperience) {
-      toast.error("Please enter your experience.");
+      toast.error(
+        "Please enter your experience."
+      );
       return;
     }
+
+    if (!experienceRegex.test(trimmedExperience)) {
+      toast.error(
+        'Enter experience as "Fresher", "1 year", "2 years", etc.'
+      );
+      return;
+    }
+
+    // ===================================================
+    // SKILLS VALIDATION
+    // ===================================================
 
     if (!trimmedSkills) {
-      toast.error("Please enter your skills.");
+      toast.error(
+        "Please enter your skills."
+      );
       return;
     }
+
+    if (!skillsRegex.test(trimmedSkills)) {
+      toast.error(
+        "Skills can contain letters and common skill symbols only. Numbers are not allowed."
+      );
+      return;
+    }
+
+    // ===================================================
+    // PASSWORD VALIDATION
+    // ===================================================
 
     if (!password) {
-      toast.error("Please create a password.");
+      toast.error(
+        "Please create a password."
+      );
       return;
     }
 
-    if (password.length < 6) {
+    if (!strongPasswordRegex.test(password)) {
       toast.error(
-        "Password must contain at least 6 characters."
+        "Password must be at least 8 characters and contain uppercase, lowercase, number and special character."
+      );
+      return;
+    }
+
+    // ===================================================
+    // CONFIRM PASSWORD VALIDATION
+    // ===================================================
+
+    if (!confirmPassword) {
+      toast.error(
+        "Please confirm your password."
       );
       return;
     }
 
     if (password !== confirmPassword) {
-      toast.error("Passwords do not match.");
+      toast.error(
+        "Passwords do not match."
+      );
       return;
     }
+
+    // ===================================================
+    // START LOADING
+    // =====================================================
 
     setLoading(true);
 
@@ -156,7 +320,7 @@ export default function CandidateSignup() {
         error: authError,
       } = await supabase.auth.signUp({
         email: trimmedEmail,
-        password,
+        password: password,
         options: {
           data: {
             role: "candidate",
@@ -191,18 +355,22 @@ export default function CandidateSignup() {
       // 3. INSERT CANDIDATE PROFILE
       // =================================================
 
-      const { error: candidateInsertError } =
-        await supabase
-          .from("candidate")
-          .insert({
-            name: trimmedName,
-            email: trimmedEmail,
-            phone: trimmedPhone,
-            education: trimmedEducation,
-            experience: trimmedExperience,
-            skills: trimmedSkills,
-            password: password,
-          });
+      const {
+        error: candidateInsertError,
+      } = await supabase
+        .from("candidate")
+        .insert({
+          name: trimmedName,
+          email: trimmedEmail,
+          phone: trimmedPhone,
+          education: trimmedEducation,
+          experience: trimmedExperience,
+          skills: trimmedSkills,
+
+          // Kept because your existing candidate table
+          // contains a password column.
+          password: password,
+        });
 
       if (candidateInsertError) {
         console.error(
@@ -210,8 +378,7 @@ export default function CandidateSignup() {
           candidateInsertError
         );
 
-        // Remove Auth account session if profile creation
-        // fails so the user does not enter an incomplete state.
+        // Sign out if profile creation fails.
         await supabase.auth.signOut();
 
         toast.error(
@@ -233,6 +400,7 @@ export default function CandidateSignup() {
       navigate("/candidate/login", {
         replace: true,
       });
+
     } catch (error: unknown) {
       console.error(
         "Candidate signup error:",
@@ -242,6 +410,7 @@ export default function CandidateSignup() {
       toast.error(
         "Something went wrong. Please try again."
       );
+
     } finally {
       setLoading(false);
     }
@@ -251,7 +420,7 @@ export default function CandidateSignup() {
   // INPUT CLASS
   // =====================================================
 
-  const inputClass =
+  const inputClass: string =
     "w-full rounded-xl border border-slate-700/80 bg-slate-950/70 px-4 py-3.5 text-sm text-white placeholder:text-slate-500 outline-none transition focus:border-blue-500 focus:ring-2 focus:ring-blue-500/20 disabled:opacity-60";
 
   // =====================================================
@@ -329,11 +498,8 @@ export default function CandidateSignup() {
               to="/candidate/login"
               className="inline-flex items-center gap-2 text-xs text-slate-500 hover:text-blue-400 transition mb-6"
             >
-
               <ArrowLeft size={14} />
-
               Back to login
-
             </Link>
 
             <div className="flex items-start gap-4">
@@ -403,8 +569,12 @@ export default function CandidateSignup() {
                       id="candidate-name"
                       type="text"
                       value={name}
-                      onChange={(event) =>
-                        setName(event.target.value)
+                      onChange={(
+                        event: React.ChangeEvent<HTMLInputElement>
+                      ) =>
+                        setName(
+                          event.target.value
+                        )
                       }
                       placeholder="Enter your full name"
                       autoComplete="name"
@@ -438,16 +608,24 @@ export default function CandidateSignup() {
                       id="candidate-email"
                       type="email"
                       value={email}
-                      onChange={(event) =>
-                        setEmail(event.target.value)
+                      onChange={(
+                        event: React.ChangeEvent<HTMLInputElement>
+                      ) =>
+                        setEmail(
+                          event.target.value
+                        )
                       }
-                      placeholder="you@example.com"
+                      placeholder="e.g. john123@gmail.com"
                       autoComplete="email"
                       disabled={loading}
                       className={`${inputClass} pl-11`}
                     />
 
                   </div>
+
+                  <p className="text-xs text-slate-500 mt-1.5">
+                    Email must contain at least one letter and one number.
+                  </p>
 
                 </div>
 
@@ -473,16 +651,36 @@ export default function CandidateSignup() {
                       id="candidate-phone"
                       type="tel"
                       value={phone}
-                      onChange={(event) =>
-                        setPhone(event.target.value)
-                      }
-                      placeholder="Enter phone number"
+                      onChange={(
+                        event: React.ChangeEvent<HTMLInputElement>
+                      ) => {
+
+                        const value =
+                          event.target.value;
+
+                        // Only numbers are allowed.
+                        // Maximum 10 digits.
+                        if (
+                          /^[0-9]*$/.test(value) &&
+                          value.length <= 10
+                        ) {
+                          setPhone(value);
+                        }
+
+                      }}
+                      placeholder="Enter 10 digit phone number"
                       autoComplete="tel"
+                      inputMode="numeric"
+                      maxLength={10}
                       disabled={loading}
                       className={`${inputClass} pl-11`}
                     />
 
                   </div>
+
+                  <p className="text-xs text-slate-500 mt-1.5">
+                    Phone number must contain exactly 10 digits.
+                  </p>
 
                 </div>
 
@@ -522,7 +720,9 @@ export default function CandidateSignup() {
                       id="candidate-education"
                       type="text"
                       value={education}
-                      onChange={(event) =>
+                      onChange={(
+                        event: React.ChangeEvent<HTMLInputElement>
+                      ) =>
                         setEducation(
                           event.target.value
                         )
@@ -558,7 +758,9 @@ export default function CandidateSignup() {
                       id="candidate-experience"
                       type="text"
                       value={experience}
-                      onChange={(event) =>
+                      onChange={(
+                        event: React.ChangeEvent<HTMLInputElement>
+                      ) =>
                         setExperience(
                           event.target.value
                         )
@@ -593,7 +795,9 @@ export default function CandidateSignup() {
                     <textarea
                       id="candidate-skills"
                       value={skills}
-                      onChange={(event) =>
+                      onChange={(
+                        event: React.ChangeEvent<HTMLTextAreaElement>
+                      ) =>
                         setSkills(
                           event.target.value
                         )
@@ -648,12 +852,14 @@ export default function CandidateSignup() {
                           : "password"
                       }
                       value={password}
-                      onChange={(event) =>
+                      onChange={(
+                        event: React.ChangeEvent<HTMLInputElement>
+                      ) =>
                         setPassword(
                           event.target.value
                         )
                       }
-                      placeholder="Create a password"
+                      placeholder="Create a strong password"
                       autoComplete="new-password"
                       disabled={loading}
                       className={`${inputClass} pl-11 pr-12`}
@@ -663,7 +869,9 @@ export default function CandidateSignup() {
                       type="button"
                       onClick={() =>
                         setShowPassword(
-                          (previous) => !previous
+                          (
+                            previous: boolean
+                          ) => !previous
                         )
                       }
                       disabled={loading}
@@ -674,13 +882,11 @@ export default function CandidateSignup() {
                       }
                       className="absolute right-3 top-1/2 -translate-y-1/2 text-slate-500 hover:text-white transition"
                     >
-
                       {showPassword ? (
                         <EyeOff size={18} />
                       ) : (
                         <Eye size={18} />
                       )}
-
                     </button>
 
                   </div>
@@ -713,7 +919,9 @@ export default function CandidateSignup() {
                           : "password"
                       }
                       value={confirmPassword}
-                      onChange={(event) =>
+                      onChange={(
+                        event: React.ChangeEvent<HTMLInputElement>
+                      ) =>
                         setConfirmPassword(
                           event.target.value
                         )
@@ -728,7 +936,9 @@ export default function CandidateSignup() {
                       type="button"
                       onClick={() =>
                         setShowConfirmPassword(
-                          (previous) => !previous
+                          (
+                            previous: boolean
+                          ) => !previous
                         )
                       }
                       disabled={loading}
@@ -739,13 +949,11 @@ export default function CandidateSignup() {
                       }
                       className="absolute right-3 top-1/2 -translate-y-1/2 text-slate-500 hover:text-white transition"
                     >
-
                       {showConfirmPassword ? (
                         <EyeOff size={18} />
                       ) : (
                         <Eye size={18} />
                       )}
-
                     </button>
 
                   </div>
@@ -755,7 +963,10 @@ export default function CandidateSignup() {
               </div>
 
               <p className="text-xs text-slate-500 mt-2">
-                Password must contain at least 6 characters.
+                Password must contain at least 8
+                characters, including uppercase,
+                lowercase, number and special
+                character.
               </p>
 
             </div>
@@ -774,13 +985,11 @@ export default function CandidateSignup() {
                     size={19}
                     className="animate-spin"
                   />
-
                   Creating Account...
                 </>
               ) : (
                 <>
                   <UserPlus size={19} />
-
                   Create Candidate Account
                 </>
               )}
@@ -813,7 +1022,6 @@ export default function CandidateSignup() {
         </p>
 
       </div>
-
     </div>
   );
 }

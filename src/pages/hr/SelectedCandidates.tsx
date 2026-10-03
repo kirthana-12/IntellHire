@@ -1,5 +1,12 @@
-import { useEffect, useMemo, useState } from "react";
-import { useNavigate } from "react-router-dom";
+import {
+  useEffect,
+  useMemo,
+  useState,
+} from "react";
+
+import {
+  useNavigate,
+} from "react-router-dom";
 
 import {
   ArrowLeft,
@@ -9,13 +16,13 @@ import {
   Loader2,
   CheckCircle2,
   Briefcase,
-  CalendarDays,
   Sparkles,
   LogOut,
   AlertCircle,
 } from "lucide-react";
 
 import toast from "react-hot-toast";
+
 import { supabase } from "../../lib/supabase";
 
 // =====================================================
@@ -72,9 +79,38 @@ interface Application {
 
 interface SelectedCandidateRow {
   shortlisted: Shortlisted;
+  application: Application | null;
   candidate: Candidate | null;
   screening: AIScreening | null;
   job: Job | null;
+}
+
+// =====================================================
+// HELPER
+// CHECK WHETHER A CANDIDATE IS SELECTED
+// =====================================================
+
+function isSelectedCandidate(
+  row: SelectedCandidateRow
+): boolean {
+  const applicationStatus = String(
+    row.application?.status ?? ""
+  )
+    .trim()
+    .toLowerCase();
+
+  const shortlistedStatus = String(
+    row.shortlisted.status ?? ""
+  )
+    .trim()
+    .toLowerCase();
+
+  return (
+    applicationStatus === "selected" ||
+    applicationStatus === "hired" ||
+    shortlistedStatus === "selected" ||
+    shortlistedStatus === "hired"
+  );
 }
 
 // =====================================================
@@ -84,228 +120,309 @@ interface SelectedCandidateRow {
 export default function SelectedCandidates() {
   const navigate = useNavigate();
 
-  const [rows, setRows] = useState<SelectedCandidateRow[]>([]);
-  const [loading, setLoading] = useState<boolean>(true);
-  const [search, setSearch] = useState<string>("");
-  const [statusFilter, setStatusFilter] =
-    useState<string>("All");
+  const [rows, setRows] = useState<
+    SelectedCandidateRow[]
+  >([]);
+
+  const [loading, setLoading] =
+    useState<boolean>(true);
+
+  const [search, setSearch] =
+    useState<string>("");
 
   // =====================================================
   // LOAD SELECTED CANDIDATES
   // =====================================================
 
   useEffect(() => {
-    const loadSelectedCandidates = async (): Promise<void> => {
-      try {
-        setLoading(true);
+    const loadSelectedCandidates =
+      async (): Promise<void> => {
+        try {
+          setLoading(true);
 
-        // -------------------------------------------------
-        // CHECK LOGIN
-        // -------------------------------------------------
+          // -------------------------------------------------
+          // CHECK HR LOGIN
+          // -------------------------------------------------
 
-        const {
-          data: { user },
-          error: userError,
-        } = await supabase.auth.getUser();
+          const {
+            data: { user },
+            error: userError,
+          } = await supabase.auth.getUser();
 
-        if (userError || !user) {
-          toast.error("Please login as HR.");
+          if (userError || !user) {
+            toast.error(
+              "Please login as HR."
+            );
 
-          navigate("/hr/login", {
-            replace: true,
-          });
+            navigate("/hr/login", {
+              replace: true,
+            });
 
-          return;
-        }
+            return;
+          }
 
-        // -------------------------------------------------
-        // GET SHORTLISTED RECORDS
-        // -------------------------------------------------
+          // -------------------------------------------------
+          // GET SHORTLISTED RECORDS
+          // -------------------------------------------------
 
-        const {
-          data: shortlistedData,
-          error: shortlistedError,
-        } = await supabase
-          .from("shortlisted")
-          .select("*")
-          .order("shortlisted_id", {
-            ascending: false,
-          });
-
-        if (shortlistedError) {
-          throw shortlistedError;
-        }
-
-        const shortlisted: Shortlisted[] =
-          (shortlistedData ?? []) as Shortlisted[];
-
-        if (shortlisted.length === 0) {
-          setRows([]);
-          return;
-        }
-
-        // -------------------------------------------------
-        // LOAD RELATED DATA
-        // -------------------------------------------------
-
-        const loadedRows: SelectedCandidateRow[] =
-          await Promise.all(
-            shortlisted.map(
-              async (
-                shortlistedRecord: Shortlisted
-              ): Promise<SelectedCandidateRow> => {
-                let candidate: Candidate | null = null;
-                let screening: AIScreening | null = null;
-                let job: Job | null = null;
-
-                try {
-                  // =======================================
-                  // APPLICATION
-                  // =======================================
-
-                  const {
-                    data: applicationData,
-                    error: applicationError,
-                  } = await supabase
-                    .from("application")
-                    .select("*")
-                    .eq(
-                      "application_id",
-                      shortlistedRecord.application_id
-                    )
-                    .maybeSingle();
-
-                  if (applicationError) {
-                    console.error(
-                      "Application loading error:",
-                      applicationError
-                    );
-                  }
-
-                  const application =
-                    applicationData as Application | null;
-
-                  // =======================================
-                  // CANDIDATE
-                  // =======================================
-
-                  if (application?.candidate_id) {
-                    const {
-                      data: candidateData,
-                      error: candidateError,
-                    } = await supabase
-                      .from("candidate")
-                      .select(
-                        "candidate_id,name,email,phone,education,experience,skills"
-                      )
-                      .eq(
-                        "candidate_id",
-                        Number(application.candidate_id)
-                      )
-                      .maybeSingle();
-
-                    if (candidateError) {
-                      console.error(
-                        "Candidate loading error:",
-                        candidateError
-                      );
-                    } else if (candidateData) {
-                      candidate =
-                        candidateData as Candidate;
-                    }
-                  }
-
-                  // =======================================
-                  // JOB
-                  // =======================================
-
-                  if (application?.job_id) {
-                    const {
-                      data: jobData,
-                      error: jobError,
-                    } = await supabase
-                      .from("job_posting")
-                      .select("*")
-                      .eq(
-                        "job_id",
-                        Number(application.job_id)
-                      )
-                      .maybeSingle();
-
-                    if (jobError) {
-                      console.error(
-                        "Job loading error:",
-                        jobError
-                      );
-                    } else if (jobData) {
-                      job = jobData as Job;
-                    }
-                  }
-
-                  // =======================================
-                  // AI SCREENING
-                  // =======================================
-
-                  const {
-                    data: screeningData,
-                    error: screeningError,
-                  } = await supabase
-                    .from("ai_resume_screening")
-                    .select("*")
-                    .eq(
-                      "application_id",
-                      shortlistedRecord.application_id
-                    )
-                    .maybeSingle();
-
-                  if (screeningError) {
-                    console.error(
-                      "AI screening loading error:",
-                      screeningError
-                    );
-                  } else if (screeningData) {
-                    screening =
-                      screeningData as AIScreening;
-                  }
-                } catch (error) {
-                  console.error(
-                    "Related data loading error:",
-                    error
-                  );
-                }
-
-                return {
-                  shortlisted: shortlistedRecord,
-                  candidate,
-                  screening,
-                  job,
-                };
-              }
+          const {
+            data: shortlistedData,
+            error: shortlistedError,
+          } = await supabase
+            .from("shortlisted")
+            .select(
+              `
+                shortlisted_id,
+                screening_id,
+                application_id,
+                shortlisted_date,
+                status
+              `
             )
+            .order("shortlisted_id", {
+              ascending: false,
+            });
+
+          if (shortlistedError) {
+            throw shortlistedError;
+          }
+
+          const shortlisted: Shortlisted[] =
+            (shortlistedData ?? []) as Shortlisted[];
+
+          if (shortlisted.length === 0) {
+            setRows([]);
+            return;
+          }
+
+          // -------------------------------------------------
+          // LOAD RELATED DATA
+          // -------------------------------------------------
+
+          const loadedRows: SelectedCandidateRow[] =
+            await Promise.all(
+              shortlisted.map(
+                async (
+                  shortlistedRecord
+                ): Promise<SelectedCandidateRow> => {
+                  let application:
+                    | Application
+                    | null = null;
+
+                  let candidate:
+                    | Candidate
+                    | null = null;
+
+                  let screening:
+                    | AIScreening
+                    | null = null;
+
+                  let job:
+                    | Job
+                    | null = null;
+
+                  try {
+                    // =======================================
+                    // APPLICATION
+                    // =======================================
+
+                    const {
+                      data: applicationData,
+                      error: applicationError,
+                    } = await supabase
+                      .from("application")
+                      .select(
+                        `
+                          application_id,
+                          candidate_id,
+                          job_id,
+                          resume_id,
+                          applied_date,
+                          status
+                        `
+                      )
+                      .eq(
+                        "application_id",
+                        shortlistedRecord.application_id
+                      )
+                      .maybeSingle();
+
+                    if (applicationError) {
+                      console.error(
+                        "Application loading error:",
+                        applicationError
+                      );
+                    } else if (
+                      applicationData
+                    ) {
+                      application =
+                        applicationData as Application;
+                    }
+
+                    // =======================================
+                    // CANDIDATE
+                    // =======================================
+
+                    if (
+                      application?.candidate_id
+                    ) {
+                      const {
+                        data: candidateData,
+                        error: candidateError,
+                      } = await supabase
+                        .from("candidate")
+                        .select(
+                          `
+                            candidate_id,
+                            name,
+                            email,
+                            phone,
+                            education,
+                            experience,
+                            skills
+                          `
+                        )
+                        .eq(
+                          "candidate_id",
+                          Number(
+                            application.candidate_id
+                          )
+                        )
+                        .maybeSingle();
+
+                      if (candidateError) {
+                        console.error(
+                          "Candidate loading error:",
+                          candidateError
+                        );
+                      } else if (
+                        candidateData
+                      ) {
+                        candidate =
+                          candidateData as Candidate;
+                      }
+                    }
+
+                    // =======================================
+                    // JOB
+                    // =======================================
+
+                    if (
+                      application?.job_id
+                    ) {
+                      const {
+                        data: jobData,
+                        error: jobError,
+                      } = await supabase
+                        .from("job_posting")
+                        .select("*")
+                        .eq(
+                          "job_id",
+                          Number(
+                            application.job_id
+                          )
+                        )
+                        .maybeSingle();
+
+                      if (jobError) {
+                        console.error(
+                          "Job loading error:",
+                          jobError
+                        );
+                      } else if (jobData) {
+                        job =
+                          jobData as Job;
+                      }
+                    }
+
+                    // =======================================
+                    // AI SCREENING
+                    // =======================================
+
+                    const {
+                      data: screeningData,
+                      error: screeningError,
+                    } = await supabase
+                      .from(
+                        "ai_resume_screening"
+                      )
+                      .select(
+                        `
+                          screening_id,
+                          application_id,
+                          extracted_skills,
+                          ai_summary,
+                          ai_score
+                        `
+                      )
+                      .eq(
+                        "application_id",
+                        shortlistedRecord.application_id
+                      )
+                      .maybeSingle();
+
+                    if (screeningError) {
+                      console.error(
+                        "AI screening loading error:",
+                        screeningError
+                      );
+                    } else if (
+                      screeningData
+                    ) {
+                      screening =
+                        screeningData as AIScreening;
+                    }
+                  } catch (error) {
+                    console.error(
+                      "Related data loading error:",
+                      error
+                    );
+                  }
+
+                  return {
+                    shortlisted:
+                      shortlistedRecord,
+                    application,
+                    candidate,
+                    screening,
+                    job,
+                  };
+                }
+              )
+            );
+
+          // -------------------------------------------------
+          // KEEP ONLY SELECTED CANDIDATES
+          // -------------------------------------------------
+
+          const selectedRows =
+            loadedRows.filter(
+              (row) =>
+                isSelectedCandidate(row)
+            );
+
+          setRows(selectedRows);
+        } catch (error) {
+          console.error(
+            "Selected candidates loading error:",
+            error
           );
 
-        setRows(loadedRows);
-      } catch (error) {
-        console.error(
-          "Selected candidates loading error:",
-          error
-        );
+          toast.error(
+            "Unable to load selected candidates."
+          );
 
-        toast.error(
-          "Unable to load selected candidates."
-        );
-
-        setRows([]);
-      } finally {
-        setLoading(false);
-      }
-    };
+          setRows([]);
+        } finally {
+          setLoading(false);
+        }
+      };
 
     void loadSelectedCandidates();
   }, [navigate]);
 
   // =====================================================
-  // FILTER
+  // SEARCH FILTER
   // =====================================================
 
   const filteredRows = useMemo(() => {
@@ -314,56 +431,79 @@ export default function SelectedCandidates() {
 
     return rows.filter((row) => {
       const candidateName =
-        row.candidate?.name?.toLowerCase() ?? "";
+        row.candidate?.name?.toLowerCase() ??
+        "";
 
       const candidateEmail =
-        row.candidate?.email?.toLowerCase() ?? "";
+        row.candidate?.email?.toLowerCase() ??
+        "";
 
       const jobTitle =
-        row.job?.job_title?.toLowerCase() ?? "";
-
-      const status =
-        row.shortlisted.status ?? "";
-
-      const matchesSearch =
-        !searchValue ||
-        candidateName.includes(searchValue) ||
-        candidateEmail.includes(searchValue) ||
-        jobTitle.includes(searchValue);
-
-      const matchesStatus =
-        statusFilter === "All" ||
-        status.toLowerCase() ===
-          statusFilter.toLowerCase();
+        row.job?.job_title?.toLowerCase() ??
+        "";
 
       return (
-        matchesSearch &&
-        matchesStatus
+        !searchValue ||
+        candidateName.includes(
+          searchValue
+        ) ||
+        candidateEmail.includes(
+          searchValue
+        ) ||
+        jobTitle.includes(
+          searchValue
+        )
       );
     });
-  }, [rows, search, statusFilter]);
+  }, [rows, search]);
+
+  // =====================================================
+  // VIEW CANDIDATE
+  // =====================================================
+
+  const handleViewCandidate = (
+    row: SelectedCandidateRow
+  ): void => {
+    if (
+      !row.candidate?.candidate_id
+    ) {
+      toast.error(
+        "Candidate details are not available."
+      );
+
+      return;
+    }
+
+    navigate(
+      `/hr/candidates/${row.candidate.candidate_id}`
+    );
+  };
 
   // =====================================================
   // LOGOUT
   // =====================================================
 
-  const handleLogout = async (): Promise<void> => {
-    const { error } =
-      await supabase.auth.signOut();
+  const handleLogout =
+    async (): Promise<void> => {
+      const { error } =
+        await supabase.auth.signOut();
 
-    if (error) {
-      toast.error("Unable to logout.");
-      return;
-    }
+      if (error) {
+        toast.error(
+          "Unable to logout."
+        );
 
-    toast.success(
-      "Signed out successfully."
-    );
+        return;
+      }
 
-    navigate("/hr/login", {
-      replace: true,
-    });
-  };
+      toast.success(
+        "Signed out successfully."
+      );
+
+      navigate("/hr/login", {
+        replace: true,
+      });
+    };
 
   // =====================================================
   // LOADING
@@ -373,6 +513,7 @@ export default function SelectedCandidates() {
     return (
       <div className="min-h-screen bg-[#020617] text-white flex items-center justify-center">
         <div className="text-center">
+
           <Loader2
             size={42}
             className="animate-spin text-blue-500 mx-auto"
@@ -383,8 +524,9 @@ export default function SelectedCandidates() {
           </p>
 
           <p className="mt-2 text-sm text-slate-500">
-            Fetching shortlisted candidates
+            Fetching selected candidates
           </p>
+
         </div>
       </div>
     );
@@ -402,49 +544,67 @@ export default function SelectedCandidates() {
       ================================================= */}
 
       <header className="sticky top-0 z-50 border-b border-slate-800/80 bg-[#0b1120]/95 backdrop-blur-xl">
+
         <div className="max-w-7xl mx-auto px-6 py-4 flex items-center justify-between">
+
+          {/* LOGO */}
 
           <button
             type="button"
             onClick={() =>
-              navigate("/hr/dashboard")
+              navigate(
+                "/hr/dashboard"
+              )
             }
             className="flex items-center gap-3"
           >
+
             <div className="w-10 h-10 rounded-xl bg-blue-600 flex items-center justify-center shadow-lg shadow-blue-600/20">
+
               <Sparkles
                 size={20}
                 className="text-white"
               />
+
             </div>
 
             <div className="text-left">
+
               <div className="text-xl font-bold text-white">
+
                 Intell
                 <span className="text-blue-500">
                   Hire
                 </span>
+
               </div>
 
               <div className="text-[10px] uppercase tracking-widest text-slate-500">
                 HR Admin Portal
               </div>
+
             </div>
+
           </button>
+
+          {/* LOGOUT */}
 
           <button
             type="button"
             onClick={handleLogout}
             className="flex items-center gap-2 px-3.5 py-2.5 rounded-xl bg-slate-800 border border-slate-700 hover:bg-red-500/10 hover:border-red-500/30 hover:text-red-400 transition"
           >
+
             <LogOut size={16} />
 
             <span className="hidden sm:inline">
               Logout
             </span>
+
           </button>
 
         </div>
+
       </header>
 
       {/* =================================================
@@ -458,21 +618,31 @@ export default function SelectedCandidates() {
         <button
           type="button"
           onClick={() =>
-            navigate("/hr/dashboard")
+            navigate(
+              "/hr/dashboard"
+            )
           }
           className="inline-flex items-center gap-2 text-sm text-slate-400 hover:text-white transition mb-7"
         >
+
           <ArrowLeft size={16} />
+
           Back to Dashboard
+
         </button>
 
-        {/* TITLE */}
+        {/* =================================================
+            TITLE
+        ================================================= */}
 
         <section className="mb-8">
 
           <div className="inline-flex items-center gap-2 px-3 py-1.5 rounded-full bg-emerald-500/10 border border-emerald-500/20 text-emerald-400 text-xs font-medium mb-4">
+
             <CheckCircle2 size={14} />
-            Selected Candidates
+
+            Recruitment Results
+
           </div>
 
           <h1 className="text-3xl md:text-4xl font-bold tracking-tight text-white">
@@ -480,180 +650,59 @@ export default function SelectedCandidates() {
           </h1>
 
           <p className="text-slate-400 mt-2">
-            Review candidates shortlisted through AI
-            resume screening.
+            View candidates who have been selected for a job.
           </p>
 
         </section>
 
-        {/* SUMMARY */}
-
-        <div className="grid grid-cols-1 md:grid-cols-3 gap-5 mb-8">
-
-          {/* TOTAL */}
-
-          <div className="bg-[#0f172a] border border-slate-800 rounded-2xl p-5">
-            <div className="flex items-center justify-between">
-
-              <div>
-                <p className="text-sm text-slate-500">
-                  Total Selected
-                </p>
-
-                <p className="text-3xl font-bold text-white mt-2">
-                  {rows.length}
-                </p>
-              </div>
-
-              <div className="w-11 h-11 rounded-xl bg-blue-500/10 flex items-center justify-center">
-                <Users
-                  size={22}
-                  className="text-blue-400"
-                />
-              </div>
-
-            </div>
-          </div>
-
-          {/* SHORTLISTED */}
-
-          <div className="bg-[#0f172a] border border-slate-800 rounded-2xl p-5">
-            <div className="flex items-center justify-between">
-
-              <div>
-                <p className="text-sm text-slate-500">
-                  Shortlisted
-                </p>
-
-                <p className="text-3xl font-bold text-emerald-400 mt-2">
-                  {
-                    rows.filter(
-                      (row) =>
-                        row.shortlisted.status
-                          .toLowerCase() ===
-                        "shortlisted"
-                    ).length
-                  }
-                </p>
-              </div>
-
-              <div className="w-11 h-11 rounded-xl bg-emerald-500/10 flex items-center justify-center">
-                <CheckCircle2
-                  size={22}
-                  className="text-emerald-400"
-                />
-              </div>
-
-            </div>
-          </div>
-
-          {/* NEXT STAGE */}
-
-          <div className="bg-[#0f172a] border border-slate-800 rounded-2xl p-5">
-            <div className="flex items-center justify-between">
-
-              <div>
-                <p className="text-sm text-slate-500">
-                  Next Stage
-                </p>
-
-                <p className="text-lg font-bold text-white mt-3">
-                  Interview
-                </p>
-              </div>
-
-              <div className="w-11 h-11 rounded-xl bg-purple-500/10 flex items-center justify-center">
-                <CalendarDays
-                  size={22}
-                  className="text-purple-400"
-                />
-              </div>
-
-            </div>
-          </div>
-
-        </div>
-
-        {/* FILTER BAR */}
+        {/* =================================================
+            SEARCH BAR
+        ================================================= */}
 
         <div className="bg-[#0f172a] border border-slate-800 rounded-2xl p-4 mb-6">
 
-          <div className="flex flex-col md:flex-row gap-4">
+          <div className="relative w-full">
 
-            {/* SEARCH */}
+            <Search
+              size={18}
+              className="absolute left-4 top-1/2 -translate-y-1/2 text-slate-500"
+            />
 
-            <div className="relative flex-1">
-
-              <Search
-                size={18}
-                className="absolute left-4 top-1/2 -translate-y-1/2 text-slate-500"
-              />
-
-              <input
-                type="text"
-                value={search}
-                onChange={(event) =>
-                  setSearch(event.target.value)
-                }
-                placeholder="Search candidate, email or job..."
-                className="w-full rounded-xl border border-slate-700 bg-slate-900 px-11 py-3 text-sm text-white placeholder:text-slate-500 outline-none focus:border-blue-500 focus:ring-2 focus:ring-blue-500/20"
-              />
-
-            </div>
-
-            {/* STATUS */}
-
-            <select
-              value={statusFilter}
+            <input
+              type="text"
+              value={search}
               onChange={(event) =>
-                setStatusFilter(event.target.value)
+                setSearch(
+                  event.target.value
+                )
               }
-              className="rounded-xl border border-slate-700 bg-slate-900 px-4 py-3 text-sm text-white outline-none focus:border-blue-500"
-            >
-              <option value="All">
-                All Status
-              </option>
-
-              <option value="Shortlisted">
-                Shortlisted
-              </option>
-
-              <option value="Selected">
-                Selected
-              </option>
-
-              <option value="Rejected">
-                Rejected
-              </option>
-            </select>
+              placeholder="Search candidate, email or job..."
+              className="w-full rounded-xl border border-slate-700 bg-slate-900 px-11 py-3 text-sm text-white placeholder:text-slate-500 outline-none focus:border-blue-500 focus:ring-2 focus:ring-blue-500/20"
+            />
 
           </div>
+
         </div>
 
         {/* =================================================
-            EMPTY / RESULTS
+            EMPTY STATE
         ================================================= */}
 
         {rows.length === 0 ? (
 
           <div className="bg-[#0f172a] border border-slate-800 rounded-3xl p-12 text-center">
 
-            <div className="w-16 h-16 rounded-2xl bg-slate-800 flex items-center justify-center mx-auto">
-
-              <Users
-                size={28}
-                className="text-slate-500"
-              />
-
-            </div>
+            <CheckCircle2
+              size={32}
+              className="text-emerald-500 mx-auto"
+            />
 
             <h2 className="text-xl font-semibold text-white mt-5">
               No selected candidates
             </h2>
 
             <p className="text-slate-500 mt-2">
-              Candidates selected through AI resume
-              screening will appear here.
+              Candidates selected during the recruitment process will appear here.
             </p>
 
           </div>
@@ -672,18 +721,24 @@ export default function SelectedCandidates() {
             </h2>
 
             <p className="text-sm text-slate-500 mt-2">
-              Try changing your search or status filter.
+              Try changing your search.
             </p>
 
           </div>
 
         ) : (
 
+          /* =================================================
+             SELECTED CANDIDATES TABLE
+          ================================================= */
+
           <div className="bg-[#0f172a] border border-slate-800 rounded-3xl overflow-hidden">
 
             <div className="overflow-x-auto">
 
-              <table className="w-full min-w-[900px]">
+              <table className="w-full min-w-[850px]">
+
+                {/* TABLE HEADER */}
 
                 <thead className="bg-slate-900/70 border-b border-slate-800">
 
@@ -702,11 +757,7 @@ export default function SelectedCandidates() {
                     </th>
 
                     <th className="text-left px-6 py-4 text-xs font-semibold uppercase tracking-wider text-slate-500">
-                      Shortlisted Date
-                    </th>
-
-                    <th className="text-left px-6 py-4 text-xs font-semibold uppercase tracking-wider text-slate-500">
-                      Status
+                      Selected Date
                     </th>
 
                     <th className="text-right px-6 py-4 text-xs font-semibold uppercase tracking-wider text-slate-500">
@@ -717,10 +768,12 @@ export default function SelectedCandidates() {
 
                 </thead>
 
+                {/* TABLE BODY */}
+
                 <tbody className="divide-y divide-slate-800">
 
                   {filteredRows.map(
-                    (row: SelectedCandidateRow) => (
+                    (row) => (
 
                       <tr
                         key={
@@ -748,19 +801,13 @@ export default function SelectedCandidates() {
                             <div>
 
                               <p className="font-semibold text-white">
-                                {
-                                  row.candidate
-                                    ?.name ??
-                                  "Unknown Candidate"
-                                }
+                                {row.candidate?.name ??
+                                  "Unknown Candidate"}
                               </p>
 
                               <p className="text-xs text-slate-500 mt-1">
-                                {
-                                  row.candidate
-                                    ?.email ??
-                                  "Email unavailable"
-                                }
+                                {row.candidate?.email ??
+                                  "Email unavailable"}
                               </p>
 
                             </div>
@@ -781,11 +828,8 @@ export default function SelectedCandidates() {
                             />
 
                             <span className="text-sm text-slate-300">
-                              {
-                                row.job
-                                  ?.job_title ??
-                                "Job unavailable"
-                              }
+                              {row.job?.job_title ??
+                                "Job unavailable"}
                             </span>
 
                           </div>
@@ -799,10 +843,14 @@ export default function SelectedCandidates() {
                           {row.screening ? (
 
                             <span className="inline-flex items-center px-3 py-1 rounded-lg bg-blue-500/10 border border-blue-500/20 text-blue-400 text-sm font-bold">
-                              {
-                                row.screening
-                                  .ai_score
-                              }
+
+                              {Math.round(
+                                Number(
+                                  row.screening
+                                    .ai_score
+                                )
+                              )}
+
                             </span>
 
                           ) : (
@@ -815,31 +863,24 @@ export default function SelectedCandidates() {
 
                         </td>
 
-                        {/* DATE */}
+                        {/* SELECTED DATE */}
 
                         <td className="px-6 py-5 text-sm text-slate-400">
-                          {
-                            row.shortlisted
-                              .shortlisted_date
-                          }
-                        </td>
 
-                        {/* STATUS */}
-
-                        <td className="px-6 py-5">
-
-                          <span className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-emerald-500/10 border border-emerald-500/20 text-emerald-400 text-xs font-semibold">
-
-                            <CheckCircle2
-                              size={13}
-                            />
-
-                            {
-                              row.shortlisted
-                                .status
-                            }
-
-                          </span>
+                          {row.shortlisted
+                            .shortlisted_date
+                            ? new Date(
+                                row.shortlisted
+                                  .shortlisted_date
+                              ).toLocaleDateString(
+                                "en-IN",
+                                {
+                                  day: "2-digit",
+                                  month: "short",
+                                  year: "numeric",
+                                }
+                              )
+                            : "—"}
 
                         </td>
 
@@ -850,14 +891,21 @@ export default function SelectedCandidates() {
                           <button
                             type="button"
                             onClick={() =>
-                              navigate(
-                                `/hr/selected-candidates/${row.shortlisted.shortlisted_id}`
+                              handleViewCandidate(
+                                row
                               )
                             }
-                            className="inline-flex items-center gap-2 px-4 py-2.5 rounded-xl bg-blue-600 hover:bg-blue-500 text-white text-sm font-semibold transition"
+                            disabled={
+                              !row.candidate
+                                ?.candidate_id
+                            }
+                            className="inline-flex items-center gap-2 px-4 py-2.5 rounded-xl bg-blue-600 hover:bg-blue-500 disabled:bg-slate-700 disabled:text-slate-500 disabled:cursor-not-allowed text-white text-sm font-semibold transition"
                           >
+
                             <Eye size={16} />
+
                             View
+
                           </button>
 
                         </td>
@@ -873,11 +921,33 @@ export default function SelectedCandidates() {
 
             </div>
 
+            {/* RESULT COUNT */}
+
+            <div className="border-t border-slate-800 px-6 py-4">
+
+              <p className="text-xs text-slate-500">
+
+                Showing{" "}
+
+                <span className="font-medium text-slate-300">
+                  {filteredRows.length}
+                </span>
+
+                {" "}selected candidate
+                {filteredRows.length !== 1
+                  ? "s"
+                  : ""}
+
+              </p>
+
+            </div>
+
           </div>
 
         )}
 
       </main>
+
     </div>
   );
 }

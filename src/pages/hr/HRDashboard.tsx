@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { useNavigate } from "react-router-dom";
 import { supabase } from "../../lib/supabase";
 
@@ -13,7 +13,10 @@ import {
   ChevronRight,
   Sparkles,
   UserCheck,
-  ArrowRight,
+  BarChart3,
+  FileText,
+  CheckCircle2,
+  LayoutDashboard,
 } from "lucide-react";
 
 import {
@@ -24,6 +27,9 @@ import {
   CartesianGrid,
   Tooltip,
   ResponsiveContainer,
+  PieChart,
+  Pie,
+  Cell,
 } from "recharts";
 
 import toast from "react-hot-toast";
@@ -44,6 +50,15 @@ interface ChartData {
   applications: number;
 }
 
+interface ModuleCardProps {
+  title: string;
+  description: string;
+  icon: React.ReactNode;
+  iconClass: string;
+  iconBg: string;
+  onClick: () => void;
+}
+
 // =====================================================
 // DEFAULT CHART DATA
 // =====================================================
@@ -59,6 +74,48 @@ const emptyChartData: ChartData[] = [
 ];
 
 // =====================================================
+// MODULE CARD
+// =====================================================
+
+function ModuleCard({
+  title,
+  description,
+  icon,
+  iconClass,
+  iconBg,
+  onClick,
+}: ModuleCardProps) {
+  return (
+    <button
+      type="button"
+      onClick={onClick}
+      className="group w-full text-left rounded-2xl border border-slate-800 bg-[#0f172a] p-5 transition-all duration-200 hover:-translate-y-0.5 hover:border-slate-700 hover:bg-[#111c32]"
+    >
+      <div className="flex items-start justify-between gap-4">
+        <div
+          className={`w-10 h-10 rounded-xl flex items-center justify-center ${iconBg}`}
+        >
+          <span className={iconClass}>{icon}</span>
+        </div>
+
+        <ChevronRight
+          size={17}
+          className="mt-1 text-slate-600 transition-all group-hover:translate-x-1 group-hover:text-slate-300"
+        />
+      </div>
+
+      <h3 className="mt-4 text-sm font-semibold text-white">
+        {title}
+      </h3>
+
+      <p className="mt-1.5 text-xs leading-5 text-slate-500">
+        {description}
+      </p>
+    </button>
+  );
+}
+
+// =====================================================
 // HR DASHBOARD
 // =====================================================
 
@@ -66,11 +123,6 @@ export default function HRDashboard() {
   const navigate = useNavigate();
 
   const [userEmail, setUserEmail] = useState("");
-
-  // ===================================================
-  // HR NOTIFICATIONS
-  // ===================================================
-
   const [unreadNotifications, setUnreadNotifications] =
     useState(0);
 
@@ -87,7 +139,7 @@ export default function HRDashboard() {
   const [loading, setLoading] = useState(true);
 
   // ===================================================
-  // LOAD DASHBOARD
+  // LOAD DASHBOARD DATA
   // ===================================================
 
   useEffect(() => {
@@ -96,7 +148,7 @@ export default function HRDashboard() {
 
       try {
         // ------------------------------------------------
-        // CURRENT AUTH USER
+        // CURRENT USER
         // ------------------------------------------------
 
         const {
@@ -117,7 +169,10 @@ export default function HRDashboard() {
           return;
         }
 
-        setUserEmail(user.email ?? "");
+        const currentEmail =
+          user.email?.trim().toLowerCase() ?? "";
+
+        setUserEmail(currentEmail);
 
         // ------------------------------------------------
         // HR ADMIN
@@ -129,7 +184,7 @@ export default function HRDashboard() {
         } = await supabase
           .from("hr_admin")
           .select("admin_id")
-          .eq("email", user.email)
+          .eq("email", currentEmail)
           .maybeSingle();
 
         if (adminError) {
@@ -156,11 +211,7 @@ export default function HRDashboard() {
         const adminId = Number(admin.admin_id);
 
         // ------------------------------------------------
-        // HR NOTIFICATIONS
-        // ------------------------------------------------
-        // Only unread APPLICATION notifications
-        // belonging to the logged-in HR admin.
-        // This controls the blue notification dot.
+        // UNREAD NOTIFICATIONS
         // ------------------------------------------------
 
         const {
@@ -178,7 +229,7 @@ export default function HRDashboard() {
 
         if (notificationError) {
           console.error(
-            "HR notification error:",
+            "Notification error:",
             notificationError
           );
 
@@ -213,7 +264,7 @@ export default function HRDashboard() {
         }
 
         // ------------------------------------------------
-        // GET JOB IDS
+        // ALL JOBS
         // ------------------------------------------------
 
         const {
@@ -235,10 +286,6 @@ export default function HRDashboard() {
           jobs?.map((job) =>
             Number(job.job_id)
           ) ?? [];
-
-        // ------------------------------------------------
-        // DEFAULT VALUES
-        // ------------------------------------------------
 
         let totalCandidates = 0;
         let shortlisted = 0;
@@ -415,7 +462,6 @@ export default function HRDashboard() {
             ];
 
             const today = new Date();
-
             const trend: ChartData[] = [];
 
             for (let i = 6; i >= 0; i--) {
@@ -443,8 +489,7 @@ export default function HRDashboard() {
                 applicationDates.filter(
                   (applicationDate) =>
                     applicationDate >= date &&
-                    applicationDate <
-                      nextDate
+                    applicationDate < nextDate
                 ).length;
 
               trend.push({
@@ -557,6 +602,37 @@ export default function HRDashboard() {
     navigate("/hr/interviews");
   };
 
+  const goToReports = () => {
+    navigate("/hr/reports");
+  };
+
+  const goToNotifications = () => {
+    navigate("/hr/notifications");
+  };
+
+  // ===================================================
+  // PIPELINE DATA
+  // ===================================================
+
+  const pipelineData = useMemo(
+    () => [
+      {
+        name: "Applications",
+        value:
+          stats.totalCandidates,
+      },
+      {
+        name: "Shortlisted",
+        value: stats.shortlisted,
+      },
+      {
+        name: "Interviews",
+        value: stats.interviews,
+      },
+    ],
+    [stats]
+  );
+
   // ===================================================
   // RENDER
   // ===================================================
@@ -568,68 +644,62 @@ export default function HRDashboard() {
           HEADER
       ================================================= */}
 
-      <header className="sticky top-0 z-50 border-b border-slate-800/80 bg-[#0b1120]/95 backdrop-blur-xl">
+      <header className="sticky top-0 z-50 border-b border-slate-800/80 bg-[#020617]/90 backdrop-blur-xl">
+        <div className="max-w-7xl mx-auto px-5 md:px-6 py-3.5 flex items-center justify-between">
 
-        <div className="max-w-7xl mx-auto px-6 py-4 flex items-center justify-between">
+          {/* BRAND */}
 
           <button
             type="button"
             onClick={goToDashboard}
             className="flex items-center gap-3"
           >
-            <div className="w-10 h-10 rounded-xl bg-blue-600 flex items-center justify-center shadow-lg shadow-blue-600/30">
+            <div className="w-9 h-9 rounded-xl bg-blue-600 flex items-center justify-center shadow-lg shadow-blue-600/20">
               <Sparkles
-                size={20}
+                size={18}
                 className="text-white"
               />
             </div>
 
             <div className="text-left">
-              <div className="text-xl font-bold tracking-tight text-white">
+              <div className="text-lg font-bold tracking-tight text-white">
                 Intell
                 <span className="text-blue-500">
                   Hire
                 </span>
               </div>
 
-              <div className="text-[10px] uppercase tracking-widest text-slate-500">
+              <div className="text-[9px] uppercase tracking-[0.18em] text-slate-500">
                 HR Portal
               </div>
             </div>
           </button>
 
-          <div className="flex items-center gap-4">
+          {/* HEADER ACTIONS */}
 
-            {/* =================================================
-                NOTIFICATION BELL
-            ================================================= */}
+          <div className="flex items-center gap-2.5">
 
             <button
               type="button"
-              onClick={() => {
-                // Always open notifications.
-                // This allows HR to see old/read
-                // notifications even when there are
-                // no unread notifications.
-                navigate("/hr/notifications");
-              }}
-              className="relative p-2.5 rounded-xl text-slate-400 hover:text-white hover:bg-slate-800 transition"
+              onClick={goToNotifications}
+              className="relative w-9 h-9 rounded-xl flex items-center justify-center text-slate-400 hover:text-white hover:bg-slate-800 transition"
               aria-label="Notifications"
             >
-              <Bell size={19} />
+              <Bell size={18} />
 
-              {unreadNotifications >
-                0 && (
-                <span className="absolute top-2 right-2 w-2 h-2 bg-blue-500 rounded-full" />
+              {unreadNotifications > 0 && (
+                <span className="absolute top-1.5 right-1.5 w-2 h-2 rounded-full bg-blue-500" />
               )}
             </button>
 
-            <div className="hidden md:block text-right">
-              <p className="text-[11px] text-slate-500">
-                Logged in as
+            <div className="hidden md:block h-6 w-px bg-slate-800" />
+
+            <div className="hidden md:block max-w-[180px]">
+              <p className="text-[10px] text-slate-500">
+                Signed in as
               </p>
 
-              <p className="text-sm text-slate-200 max-w-[220px] truncate">
+              <p className="text-xs text-slate-300 truncate">
                 {userEmail || "HR Admin"}
               </p>
             </div>
@@ -637,13 +707,10 @@ export default function HRDashboard() {
             <button
               type="button"
               onClick={handleSignOut}
-              className="flex items-center gap-2 px-3.5 py-2.5 rounded-xl bg-slate-800 hover:bg-red-500/10 hover:text-red-400 hover:border-red-500/30 border border-slate-700 text-sm transition"
+              className="w-9 h-9 rounded-xl flex items-center justify-center text-slate-400 hover:text-red-400 hover:bg-red-500/10 transition"
+              aria-label="Logout"
             >
-              <LogOut size={16} />
-
-              <span className="hidden sm:inline">
-                Logout
-              </span>
+              <LogOut size={17} />
             </button>
 
           </div>
@@ -654,45 +721,41 @@ export default function HRDashboard() {
           MAIN
       ================================================= */}
 
-      <main className="max-w-7xl mx-auto px-6 py-8 space-y-8">
+      <main className="max-w-7xl mx-auto px-5 md:px-6 py-7 space-y-7">
 
         {/* =================================================
             WELCOME
         ================================================= */}
 
-        <section className="relative overflow-hidden rounded-3xl border border-slate-800 bg-gradient-to-br from-[#111c35] via-[#0f172a] to-[#080d18] p-7 md:p-9">
+        <section className="relative overflow-hidden rounded-3xl border border-slate-800 bg-gradient-to-br from-[#111c35] via-[#0c1528] to-[#080d18] px-6 py-7 md:px-8 md:py-8">
 
-          <div className="absolute -top-24 -right-24 w-72 h-72 bg-blue-600/10 rounded-full blur-3xl" />
+          <div className="absolute -right-24 -top-24 w-72 h-72 rounded-full bg-blue-600/10 blur-3xl" />
 
-          <div className="relative flex flex-col md:flex-row md:items-center md:justify-between gap-6">
+          <div className="relative flex flex-col sm:flex-row sm:items-center sm:justify-between gap-5">
 
             <div>
-
-              <div className="inline-flex items-center gap-2 px-3 py-1.5 rounded-full bg-blue-500/10 border border-blue-500/20 text-blue-400 text-xs font-medium mb-4">
-                <Sparkles size={13} />
-                Recruitment Intelligence
+              <div className="inline-flex items-center gap-2 text-xs text-blue-400 font-medium mb-3">
+                <LayoutDashboard size={13} />
+                HR Dashboard
               </div>
 
-              <h1 className="text-3xl md:text-4xl font-bold tracking-tight text-white">
-                Recruitment Overview
+              <h1 className="text-2xl md:text-3xl font-bold tracking-tight text-white">
+                Good to see you 👋
               </h1>
 
-              <p className="text-slate-400 mt-2 max-w-2xl">
-                Manage jobs, screen resumes with AI,
-                review shortlisted candidates,
-                schedule interviews, and track
-                recruitment activity.
+              <p className="mt-2 text-sm text-slate-400 max-w-xl">
+                Manage your recruitment workflow
+                from one simple workspace.
               </p>
-
             </div>
 
             <button
               type="button"
               onClick={goToCreateJob}
-              className="inline-flex items-center justify-center gap-2 bg-blue-600 hover:bg-blue-500 text-white font-semibold px-5 py-3 rounded-xl transition shadow-xl shadow-blue-600/20"
+              className="inline-flex items-center justify-center gap-2 px-4 py-2.5 rounded-xl bg-blue-600 hover:bg-blue-500 text-sm font-semibold text-white shadow-lg shadow-blue-600/20 transition"
             >
-              <Plus size={18} />
-              Create New Job
+              <Plus size={17} />
+              Create Job
             </button>
 
           </div>
@@ -702,47 +765,38 @@ export default function HRDashboard() {
             STATS
         ================================================= */}
 
-        <section className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
+        <section className="grid grid-cols-2 lg:grid-cols-4 gap-3.5">
 
           {/* ACTIVE JOBS */}
 
           <button
             type="button"
             onClick={goToJobs}
-            className="group text-left bg-[#0f172a] border border-slate-800 rounded-2xl p-5 hover:border-blue-500/50 hover:-translate-y-0.5 transition-all"
+            className="group text-left rounded-2xl border border-slate-800 bg-[#0f172a] p-4.5 hover:border-blue-500/40 transition"
           >
-
-            <div className="flex justify-between">
-
-              <div className="w-10 h-10 rounded-xl bg-blue-500/10 flex items-center justify-center">
+            <div className="flex items-center justify-between">
+              <div className="w-9 h-9 rounded-xl bg-blue-500/10 flex items-center justify-center">
                 <Briefcase
-                  size={20}
+                  size={18}
                   className="text-blue-400"
                 />
               </div>
 
               <ChevronRight
-                size={18}
+                size={15}
                 className="text-slate-600 group-hover:text-blue-400 transition"
               />
-
             </div>
 
-            <p className="text-xs uppercase tracking-wider text-slate-500 mt-5">
+            <p className="mt-4 text-[11px] uppercase tracking-wider text-slate-500">
               Active Jobs
             </p>
 
-            <p className="text-3xl font-bold text-white mt-1">
+            <p className="mt-1 text-2xl font-bold text-white">
               {loading
                 ? "..."
                 : stats.activeJobs}
             </p>
-
-            <p className="text-xs text-emerald-400 mt-2 flex items-center gap-1">
-              <TrendingUp size={12} />
-              Currently active
-            </p>
-
           </button>
 
           {/* CANDIDATES */}
@@ -750,39 +804,31 @@ export default function HRDashboard() {
           <button
             type="button"
             onClick={goToCandidates}
-            className="group text-left w-full bg-[#0f172a] border border-slate-800 rounded-2xl p-5 hover:border-indigo-500/50 hover:-translate-y-0.5 transition-all"
+            className="group text-left rounded-2xl border border-slate-800 bg-[#0f172a] p-4.5 hover:border-indigo-500/40 transition"
           >
-
-            <div className="flex justify-between">
-
-              <div className="w-10 h-10 rounded-xl bg-indigo-500/10 flex items-center justify-center">
+            <div className="flex items-center justify-between">
+              <div className="w-9 h-9 rounded-xl bg-indigo-500/10 flex items-center justify-center">
                 <Users
-                  size={20}
+                  size={18}
                   className="text-indigo-400"
                 />
               </div>
 
               <ChevronRight
-                size={18}
+                size={15}
                 className="text-slate-600 group-hover:text-indigo-400 transition"
               />
-
             </div>
 
-            <p className="text-xs uppercase tracking-wider text-slate-500 mt-5">
-              Total Candidates
+            <p className="mt-4 text-[11px] uppercase tracking-wider text-slate-500">
+              Candidates
             </p>
 
-            <p className="text-3xl font-bold text-white mt-1">
+            <p className="mt-1 text-2xl font-bold text-white">
               {loading
                 ? "..."
                 : stats.totalCandidates}
             </p>
-
-            <p className="text-xs text-indigo-400 mt-2">
-              View all candidates →
-            </p>
-
           </button>
 
           {/* SHORTLISTED */}
@@ -790,39 +836,31 @@ export default function HRDashboard() {
           <button
             type="button"
             onClick={goToShortlisted}
-            className="group text-left bg-[#0f172a] border border-slate-800 rounded-2xl p-5 hover:border-purple-500/50 hover:-translate-y-0.5 transition-all"
+            className="group text-left rounded-2xl border border-slate-800 bg-[#0f172a] p-4.5 hover:border-purple-500/40 transition"
           >
-
-            <div className="flex justify-between">
-
-              <div className="w-10 h-10 rounded-xl bg-purple-500/10 flex items-center justify-center">
+            <div className="flex items-center justify-between">
+              <div className="w-9 h-9 rounded-xl bg-purple-500/10 flex items-center justify-center">
                 <UserCheck
-                  size={20}
+                  size={18}
                   className="text-purple-400"
                 />
               </div>
 
               <ChevronRight
-                size={18}
+                size={15}
                 className="text-slate-600 group-hover:text-purple-400 transition"
               />
-
             </div>
 
-            <p className="text-xs uppercase tracking-wider text-slate-500 mt-5">
-              Shortlisted Candidates
+            <p className="mt-4 text-[11px] uppercase tracking-wider text-slate-500">
+              Shortlisted
             </p>
 
-            <p className="text-3xl font-bold text-white mt-1">
+            <p className="mt-1 text-2xl font-bold text-white">
               {loading
                 ? "..."
                 : stats.shortlisted}
             </p>
-
-            <p className="text-xs text-purple-400 mt-2">
-              View shortlisted candidates →
-            </p>
-
           </button>
 
           {/* INTERVIEWS */}
@@ -830,389 +868,176 @@ export default function HRDashboard() {
           <button
             type="button"
             onClick={goToInterviews}
-            className="group text-left bg-[#0f172a] border border-slate-800 rounded-2xl p-5 hover:border-amber-500/50 hover:-translate-y-0.5 transition-all"
+            className="group text-left rounded-2xl border border-slate-800 bg-[#0f172a] p-4.5 hover:border-amber-500/40 transition"
           >
-
-            <div className="flex justify-between">
-
-              <div className="w-10 h-10 rounded-xl bg-amber-500/10 flex items-center justify-center">
+            <div className="flex items-center justify-between">
+              <div className="w-9 h-9 rounded-xl bg-amber-500/10 flex items-center justify-center">
                 <Calendar
-                  size={20}
+                  size={18}
                   className="text-amber-400"
                 />
               </div>
 
               <ChevronRight
-                size={18}
+                size={15}
                 className="text-slate-600 group-hover:text-amber-400 transition"
               />
-
             </div>
 
-            <p className="text-xs uppercase tracking-wider text-slate-500 mt-5">
+            <p className="mt-4 text-[11px] uppercase tracking-wider text-slate-500">
               Interviews
             </p>
 
-            <p className="text-3xl font-bold text-white mt-1">
+            <p className="mt-1 text-2xl font-bold text-white">
               {loading
                 ? "..."
                 : stats.interviews}
             </p>
-
-            <p className="text-xs text-amber-400 mt-2">
-              Scheduled interviews →
-            </p>
-
           </button>
 
         </section>
 
         {/* =================================================
-            RECRUITMENT TOOLS
+            QUICK ACCESS
         ================================================= */}
 
         <section>
 
-          <div className="flex items-center justify-between mb-4">
-
+          <div className="flex items-end justify-between mb-4">
             <div>
-              <h2 className="text-xl font-bold text-white">
-                Recruitment Tools
+              <h2 className="text-lg font-bold text-white">
+                Quick Access
               </h2>
 
-              <p className="text-sm text-slate-500 mt-1">
-                Quickly access your main HR modules.
+              <p className="text-xs text-slate-500 mt-1">
+                Everything you need, in one place.
               </p>
             </div>
-
           </div>
 
-          <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-5">
+          <div className="grid grid-cols-2 md:grid-cols-3 lg:grid-cols-4 gap-3.5">
 
-            {/* CANDIDATES */}
+            <ModuleCard
+              title="Jobs"
+              description="Create and manage job openings."
+              icon={<Briefcase size={19} />}
+              iconClass="text-blue-400"
+              iconBg="bg-blue-500/10"
+              onClick={goToJobs}
+            />
 
-            <button
-              type="button"
+            <ModuleCard
+              title="Candidates"
+              description="Review candidates and applications."
+              icon={<Users size={19} />}
+              iconClass="text-indigo-400"
+              iconBg="bg-indigo-500/10"
               onClick={goToCandidates}
-              className="group relative overflow-hidden text-left rounded-2xl border border-slate-800 bg-[#0f172a] p-6 hover:border-indigo-500/50 hover:bg-[#111c32] transition-all"
-            >
+            />
 
-              <div className="absolute -right-10 -top-10 w-36 h-36 bg-indigo-500/10 rounded-full blur-2xl group-hover:bg-indigo-500/20 transition" />
-
-              <div className="relative">
-
-                <div className="flex items-start justify-between">
-
-                  <div className="w-12 h-12 rounded-xl bg-indigo-500/10 border border-indigo-500/20 flex items-center justify-center">
-                    <Users
-                      size={23}
-                      className="text-indigo-400"
-                    />
-                  </div>
-
-                  <ArrowRight
-                    size={20}
-                    className="text-slate-600 group-hover:text-indigo-400 group-hover:translate-x-1 transition"
-                  />
-
-                </div>
-
-                <h3 className="text-lg font-bold text-white mt-5">
-                  Candidates
-                </h3>
-
-                <p className="text-sm text-slate-400 mt-2">
-                  View all candidates who have
-                  applied to your job postings.
-                </p>
-
-                <div className="mt-5 text-sm font-medium text-indigo-400">
-                  View Candidates →
-                </div>
-
-              </div>
-
-            </button>
-
-            {/* AI SCREENING */}
-
-            <button
-              type="button"
+            <ModuleCard
+              title="AI Screening"
+              description="Analyze resumes and AI scores."
+              icon={<Sparkles size={19} />}
+              iconClass="text-cyan-400"
+              iconBg="bg-cyan-500/10"
               onClick={goToAIScreening}
-              className="group relative overflow-hidden text-left rounded-2xl border border-slate-800 bg-[#0f172a] p-6 hover:border-blue-500/50 hover:bg-[#111c32] transition-all"
-            >
+            />
 
-              <div className="absolute -right-10 -top-10 w-36 h-36 bg-blue-500/10 rounded-full blur-2xl group-hover:bg-blue-500/20 transition" />
-
-              <div className="relative">
-
-                <div className="flex items-start justify-between">
-
-                  <div className="w-12 h-12 rounded-xl bg-blue-500/10 border border-blue-500/20 flex items-center justify-center">
-                    <Sparkles
-                      size={23}
-                      className="text-blue-400"
-                    />
-                  </div>
-
-                  <ArrowRight
-                    size={20}
-                    className="text-slate-600 group-hover:text-blue-400 group-hover:translate-x-1 transition"
-                  />
-
-                </div>
-
-                <h3 className="text-lg font-bold text-white mt-5">
-                  AI Resume Screening
-                </h3>
-
-                <p className="text-sm text-slate-400 mt-2">
-                  Review AI-generated resume scores,
-                  extracted skills, and candidate
-                  summaries.
-                </p>
-
-                <div className="mt-5 text-sm font-medium text-blue-400">
-                  Open AI Screening →
-                </div>
-
-              </div>
-
-            </button>
-
-            {/* SHORTLISTED */}
-
-            <button
-              type="button"
+            <ModuleCard
+              title="Shortlisted"
+              description="Review AI-shortlisted candidates."
+              icon={<UserCheck size={19} />}
+              iconClass="text-purple-400"
+              iconBg="bg-purple-500/10"
               onClick={goToShortlisted}
-              className="group relative overflow-hidden text-left rounded-2xl border border-slate-800 bg-[#0f172a] p-6 hover:border-purple-500/50 hover:bg-[#111c32] transition-all"
-            >
+            />
 
-              <div className="absolute -right-10 -top-10 w-36 h-36 bg-purple-500/10 rounded-full blur-2xl group-hover:bg-purple-500/20 transition" />
-
-              <div className="relative">
-
-                <div className="flex items-start justify-between">
-
-                  <div className="flex items-center justify-center w-12 h-12 rounded-xl bg-purple-500/10 border border-purple-500/20">
-                    <UserCheck
-                      size={23}
-                      className="text-purple-400"
-                    />
-                  </div>
-
-                  <ArrowRight
-                    size={20}
-                    className="text-slate-600 group-hover:text-purple-400 group-hover:translate-x-1 transition"
-                  />
-
-                </div>
-
-                <h3 className="text-lg font-bold text-white mt-5">
-                  Shortlisted Candidates
-                </h3>
-
-                <p className="text-sm text-slate-400 mt-2">
-                  Review candidates shortlisted
-                  through the AI screening process.
-                </p>
-
-                <div className="mt-5 text-sm font-medium text-purple-400">
-                  View Shortlisted →
-                </div>
-
-              </div>
-
-            </button>
-
-            {/* SELECTED CANDIDATES */}
-
-            <button
-              type="button"
+            <ModuleCard
+              title="Selected"
+              description="Manage candidates selected for hiring."
+              icon={<CheckCircle2 size={19} />}
+              iconClass="text-emerald-400"
+              iconBg="bg-emerald-500/10"
               onClick={goToSelectedCandidates}
-              className="group relative overflow-hidden text-left rounded-2xl border border-slate-800 bg-[#0f172a] p-6 hover:border-emerald-500/50 hover:bg-[#111c32] transition-all"
-            >
+            />
 
-              <div className="absolute -right-10 -top-10 w-36 h-36 bg-emerald-500/10 rounded-full blur-2xl group-hover:bg-emerald-500/20 transition" />
-
-              <div className="relative">
-
-                <div className="flex items-start justify-between">
-
-                  <div className="w-12 h-12 rounded-xl bg-emerald-500/10 border border-emerald-500/20 flex items-center justify-center">
-                    <UserCheck
-                      size={23}
-                      className="text-emerald-400"
-                    />
-                  </div>
-
-                  <ArrowRight
-                    size={20}
-                    className="text-slate-600 group-hover:text-emerald-400 group-hover:translate-x-1 transition"
-                  />
-
-                </div>
-
-                <h3 className="text-lg font-bold text-white mt-5">
-                  Selected Candidates
-                </h3>
-
-                <p className="text-sm text-slate-400 mt-2">
-                  View candidates selected after
-                  screening and manage their status.
-                </p>
-
-                <div className="mt-5 text-sm font-medium text-emerald-400">
-                  View Selected Candidates →
-                </div>
-
-              </div>
-
-            </button>
-
-          </div>
-
-        </section>
-
-        {/* =================================================
-            INTERVIEW TOOL
-        ================================================= */}
-
-        <section>
-
-          <div className="grid grid-cols-1 md:grid-cols-2 gap-5">
-
-            <button
-              type="button"
+            <ModuleCard
+              title="Interviews"
+              description="Schedule and manage interviews."
+              icon={<Calendar size={19} />}
+              iconClass="text-amber-400"
+              iconBg="bg-amber-500/10"
               onClick={goToInterviews}
-              className="group relative overflow-hidden text-left rounded-2xl border border-slate-800 bg-[#0f172a] p-6 hover:border-amber-500/50 hover:bg-[#111c32] transition-all"
-            >
+            />
 
-              <div className="absolute -right-10 -top-10 w-36 h-36 bg-amber-500/10 rounded-full blur-2xl group-hover:bg-amber-500/20 transition" />
+            <ModuleCard
+              title="Reports & Analytics"
+              description="Track recruitment performance."
+              icon={<BarChart3 size={19} />}
+              iconClass="text-pink-400"
+              iconBg="bg-pink-500/10"
+              onClick={goToReports}
+            />
 
-              <div className="relative">
-
-                <div className="flex items-start justify-between">
-
-                  <div className="w-12 h-12 rounded-xl bg-amber-500/10 border border-amber-500/20 flex items-center justify-center">
-                    <Calendar
-                      size={23}
-                      className="text-amber-400"
-                    />
-                  </div>
-
-                  <ArrowRight
-                    size={20}
-                    className="text-slate-600 group-hover:text-amber-400 group-hover:translate-x-1 transition"
-                  />
-
-                </div>
-
-                <h3 className="text-lg font-bold text-white mt-5">
-                  Interviews
-                </h3>
-
-                <p className="text-sm text-slate-400 mt-2">
-                  Schedule interviews for selected
-                  candidates and manage interview
-                  status.
-                </p>
-
-                <div className="mt-5 text-sm font-medium text-amber-400">
-                  Manage Interviews →
-                </div>
-
-              </div>
-
-            </button>
-
-            <button
-              type="button"
-              onClick={goToCreateJob}
-              className="group relative overflow-hidden text-left rounded-2xl border border-slate-800 bg-[#0f172a] p-6 hover:border-blue-500/50 hover:bg-[#111c32] transition-all"
-            >
-
-              <div className="relative">
-
-                <div className="w-12 h-12 rounded-xl bg-blue-500/10 border border-blue-500/20 flex items-center justify-center">
-                  <Plus
-                    size={23}
-                    className="text-blue-400"
-                  />
-                </div>
-
-                <h3 className="text-lg font-bold text-white mt-5">
-                  Create New Job
-                </h3>
-
-                <p className="text-sm text-slate-400 mt-2">
-                  Create and publish a new job
-                  opening for candidates.
-                </p>
-
-                <div className="mt-5 text-sm font-medium text-blue-400">
-                  Create Job →
-                </div>
-
-              </div>
-
-            </button>
+            <ModuleCard
+              title="Notifications"
+              description="View recruitment updates and alerts."
+              icon={<Bell size={19} />}
+              iconClass="text-orange-400"
+              iconBg="bg-orange-500/10"
+              onClick={goToNotifications}
+            />
 
           </div>
-
         </section>
 
         {/* =================================================
             ANALYTICS
         ================================================= */}
 
-        <section className="grid grid-cols-1 lg:grid-cols-3 gap-6">
+        <section className="grid grid-cols-1 lg:grid-cols-3 gap-5">
 
-          <div className="lg:col-span-2 bg-[#0f172a] border border-slate-800 rounded-2xl p-6">
+          {/* APPLICATION TREND */}
+
+          <div className="lg:col-span-2 rounded-2xl border border-slate-800 bg-[#0f172a] p-5">
 
             <div className="flex items-center justify-between mb-5">
 
               <div>
-
-                <h2 className="text-lg font-bold text-white">
+                <h2 className="text-base font-bold text-white">
                   Application Trends
                 </h2>
 
                 <p className="text-xs text-slate-500 mt-1">
-                  Applications received during
-                  the last 7 days.
+                  Applications received over the last 7 days.
                 </p>
-
               </div>
 
-              <div className="w-9 h-9 rounded-lg bg-blue-500/10 flex items-center justify-center">
-
+              <div className="w-9 h-9 rounded-xl bg-blue-500/10 flex items-center justify-center">
                 <TrendingUp
                   size={17}
                   className="text-blue-400"
                 />
-
               </div>
 
             </div>
 
-            <div className="h-64 w-full">
+            <div className="h-60 w-full">
 
               <ResponsiveContainer
                 width="100%"
                 height="100%"
               >
-
                 <BarChart
                   data={analyticsData}
                   margin={{
                     top: 5,
                     right: 5,
-                    left: -20,
+                    left: -25,
                     bottom: 5,
                   }}
                 >
-
                   <CartesianGrid
                     strokeDasharray="3 3"
                     stroke="#1e293b"
@@ -1224,6 +1049,7 @@ export default function HRDashboard() {
                     stroke="#64748b"
                     tickLine={false}
                     axisLine={false}
+                    fontSize={11}
                   />
 
                   <YAxis
@@ -1231,6 +1057,7 @@ export default function HRDashboard() {
                     stroke="#64748b"
                     tickLine={false}
                     axisLine={false}
+                    fontSize={11}
                   />
 
                   <Tooltip
@@ -1238,12 +1065,9 @@ export default function HRDashboard() {
                       fill: "rgba(59,130,246,0.05)",
                     }}
                     contentStyle={{
-                      backgroundColor:
-                        "#090d16",
-                      borderColor:
-                        "#334155",
-                      borderRadius:
-                        "12px",
+                      backgroundColor: "#090d16",
+                      borderColor: "#334155",
+                      borderRadius: "10px",
                       color: "#fff",
                     }}
                   />
@@ -1252,218 +1076,194 @@ export default function HRDashboard() {
                     dataKey="applications"
                     fill="#3b82f6"
                     radius={[
-                      6,
-                      6,
+                      5,
+                      5,
                       0,
                       0,
                     ]}
-                    maxBarSize={42}
+                    maxBarSize={36}
+                  />
+                </BarChart>
+              </ResponsiveContainer>
+
+            </div>
+          </div>
+
+          {/* RECRUITMENT PIPELINE */}
+
+          <div className="rounded-2xl border border-slate-800 bg-[#0f172a] p-5">
+
+            <div className="flex items-center justify-between mb-2">
+
+              <div>
+                <h2 className="text-base font-bold text-white">
+                  Recruitment Pipeline
+                </h2>
+
+                <p className="text-xs text-slate-500 mt-1">
+                  Current candidate flow.
+                </p>
+              </div>
+
+              <BarChart3
+                size={18}
+                className="text-purple-400"
+              />
+
+            </div>
+
+            <div className="h-52 mt-2">
+
+              <ResponsiveContainer
+                width="100%"
+                height="100%"
+              >
+                <PieChart>
+
+                  <Pie
+                    data={pipelineData}
+                    dataKey="value"
+                    nameKey="name"
+                    cx="50%"
+                    cy="50%"
+                    innerRadius={48}
+                    outerRadius={72}
+                    paddingAngle={4}
+                  >
+                    <Cell fill="#3b82f6" />
+                    <Cell fill="#a855f7" />
+                    <Cell fill="#f59e0b" />
+                  </Pie>
+
+                  <Tooltip
+                    contentStyle={{
+                      backgroundColor: "#090d16",
+                      borderColor: "#334155",
+                      borderRadius: "10px",
+                      color: "#fff",
+                    }}
                   />
 
-                </BarChart>
-
+                </PieChart>
               </ResponsiveContainer>
 
             </div>
 
-          </div>
+            <div className="space-y-2.5">
 
-          {/* QUICK MANAGEMENT */}
+              {pipelineData.map(
+                (item, index) => (
+                  <div
+                    key={item.name}
+                    className="flex items-center justify-between"
+                  >
+                    <div className="flex items-center gap-2">
 
-          <div className="bg-[#0f172a] border border-slate-800 rounded-2xl p-6">
+                      <span
+                        className={`w-2 h-2 rounded-full ${
+                          index === 0
+                            ? "bg-blue-500"
+                            : index === 1
+                            ? "bg-purple-500"
+                            : "bg-amber-500"
+                        }`}
+                      />
 
-            <h2 className="text-lg font-bold text-white">
-              Quick Management
-            </h2>
+                      <span className="text-xs text-slate-400">
+                        {item.name}
+                      </span>
 
-            <p className="text-xs text-slate-500 mt-1 mb-5">
-              Frequently used recruitment actions.
-            </p>
+                    </div>
 
-            <div className="space-y-3">
-
-              <button
-                type="button"
-                onClick={goToCandidates}
-                className="w-full flex items-center justify-between p-4 rounded-xl bg-slate-950 border border-slate-800 hover:border-indigo-500/40 transition"
-              >
-
-                <div className="flex items-center gap-3">
-
-                  <Users
-                    size={18}
-                    className="text-indigo-400"
-                  />
-
-                  <span className="text-sm font-medium">
-                    View Candidates
-                  </span>
-
-                </div>
-
-                <ChevronRight
-                  size={17}
-                  className="text-slate-600"
-                />
-
-              </button>
-
-              <button
-                type="button"
-                onClick={goToAIScreening}
-                className="w-full flex items-center justify-between p-4 rounded-xl bg-slate-950 border border-slate-800 hover:border-blue-500/40 transition"
-              >
-
-                <div className="flex items-center gap-3">
-
-                  <Sparkles
-                    size={18}
-                    className="text-blue-400"
-                  />
-
-                  <span className="text-sm font-medium">
-                    Run AI Screening
-                  </span>
-
-                </div>
-
-                <ChevronRight
-                  size={17}
-                  className="text-slate-600"
-                />
-
-              </button>
-
-              <button
-                type="button"
-                onClick={goToShortlisted}
-                className="w-full flex items-center justify-between p-4 rounded-xl bg-slate-950 border border-slate-800 hover:border-purple-500/40 transition"
-              >
-
-                <div className="flex items-center gap-3">
-
-                  <UserCheck
-                    size={18}
-                    className="text-purple-400"
-                  />
-
-                  <span className="text-sm font-medium">
-                    View Shortlisted
-                  </span>
-
-                </div>
-
-                <ChevronRight
-                  size={17}
-                  className="text-slate-600"
-                />
-
-              </button>
-
-              <button
-                type="button"
-                onClick={goToSelectedCandidates}
-                className="w-full flex items-center justify-between p-4 rounded-xl bg-slate-950 border border-slate-800 hover:border-emerald-500/40 transition"
-              >
-
-                <div className="flex items-center gap-3">
-
-                  <UserCheck
-                    size={18}
-                    className="text-emerald-400"
-                  />
-
-                  <span className="text-sm font-medium">
-                    View Selected Candidates
-                  </span>
-
-                </div>
-
-                <ChevronRight
-                  size={17}
-                  className="text-slate-600"
-                />
-
-              </button>
-
-              <button
-                type="button"
-                onClick={goToInterviews}
-                className="w-full flex items-center justify-between p-4 rounded-xl bg-slate-950 border border-slate-800 hover:border-amber-500/40 transition"
-              >
-
-                <div className="flex items-center gap-3">
-
-                  <Calendar
-                    size={18}
-                    className="text-amber-400"
-                  />
-
-                  <span className="text-sm font-medium">
-                    Manage Interviews
-                  </span>
-
-                </div>
-
-                <ChevronRight
-                  size={17}
-                  className="text-slate-600"
-                />
-
-              </button>
-
-              <button
-                type="button"
-                onClick={goToCreateJob}
-                className="w-full flex items-center justify-between p-4 rounded-xl bg-slate-950 border border-slate-800 hover:border-blue-500/40 transition"
-              >
-
-                <div className="flex items-center gap-3">
-
-                  <Plus
-                    size={18}
-                    className="text-blue-400"
-                  />
-
-                  <span className="text-sm font-medium">
-                    Create New Job
-                  </span>
-
-                </div>
-
-                <ChevronRight
-                  size={17}
-                  className="text-slate-600"
-                />
-
-              </button>
+                    <span className="text-xs font-semibold text-white">
+                      {item.value}
+                    </span>
+                  </div>
+                )
+              )}
 
             </div>
-
-            <div className="mt-6 pt-5 border-t border-slate-800">
-
-              <p className="text-xs text-slate-500">
-                System Status
-              </p>
-
-              <div className="flex items-center gap-2 mt-2">
-
-                <span className="w-2 h-2 rounded-full bg-emerald-400 animate-pulse" />
-
-                <span className="text-sm text-emerald-400 font-medium">
-                  All Services Operational
-                </span>
-
-              </div>
-
-            </div>
-
           </div>
 
         </section>
 
-      </main>
+        {/* =================================================
+            BOTTOM SUMMARY
+        ================================================= */}
 
+        <section className="grid grid-cols-1 md:grid-cols-2 gap-4">
+
+          {/* REPORTS */}
+
+          <button
+            type="button"
+            onClick={goToReports}
+            className="group flex items-center justify-between rounded-2xl border border-slate-800 bg-[#0f172a] p-5 text-left hover:border-pink-500/40 transition"
+          >
+            <div className="flex items-center gap-4">
+
+              <div className="w-10 h-10 rounded-xl bg-pink-500/10 flex items-center justify-center">
+                <FileText
+                  size={19}
+                  className="text-pink-400"
+                />
+              </div>
+
+              <div>
+                <h3 className="text-sm font-semibold text-white">
+                  Reports & Analytics
+                </h3>
+
+                <p className="text-xs text-slate-500 mt-1">
+                  View detailed recruitment reports.
+                </p>
+              </div>
+
+            </div>
+
+            <ChevronRight
+              size={18}
+              className="text-slate-600 group-hover:text-pink-400 transition"
+            />
+          </button>
+
+          {/* CREATE JOB */}
+
+          <button
+            type="button"
+            onClick={goToCreateJob}
+            className="group flex items-center justify-between rounded-2xl border border-blue-500/20 bg-blue-500/[0.04] p-5 text-left hover:border-blue-500/40 transition"
+          >
+            <div className="flex items-center gap-4">
+
+              <div className="w-10 h-10 rounded-xl bg-blue-500/10 flex items-center justify-center">
+                <Plus
+                  size={19}
+                  className="text-blue-400"
+                />
+              </div>
+
+              <div>
+                <h3 className="text-sm font-semibold text-white">
+                  Create a New Job
+                </h3>
+
+                <p className="text-xs text-slate-500 mt-1">
+                  Start recruiting for a new position.
+                </p>
+              </div>
+
+            </div>
+
+            <ChevronRight
+              size={18}
+              className="text-slate-600 group-hover:text-blue-400 transition"
+            />
+          </button>
+
+        </section>
+
+      </main>
     </div>
   );
 }
